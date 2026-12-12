@@ -1,0 +1,724 @@
+{
+  "components": {
+    "schemas": {
+      "AgentList": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSummary"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "offline_after_seconds": {
+            "title": "Offline After Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agents",
+          "offline_after_seconds"
+        ],
+        "title": "AgentList",
+        "type": "object"
+      },
+      "AgentSummary": {
+        "properties": {
+          "agent_version": {
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "arch": {
+            "title": "Arch",
+            "type": "string"
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kernel": {
+            "title": "Kernel",
+            "type": "string"
+          },
+          "last_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "os": {
+            "title": "Os",
+            "type": "string"
+          },
+          "package_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package Count"
+          },
+          "packages_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packages Updated At"
+          },
+          "status": {
+            "enum": [
+              "online",
+              "offline"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "os",
+          "kernel",
+          "arch",
+          "agent_version",
+          "status",
+          "created_at",
+          "last_seen_at",
+          "last_metrics",
+          "capabilities",
+          "package_count",
+          "packages_updated_at"
+        ],
+        "title": "AgentSummary",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HeartbeatRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              ]
+            },
+            "maxProperties": 64,
+            "propertyNames": {
+              "maxLength": 64
+            },
+            "title": "Capabilities",
+            "type": "object"
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostInfo"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "packages": {
+            "anyOf": [
+              {
+                "description": "Full inventory. Sent on the first heartbeat, then every inventory interval; omit (null) otherwise.",
+                "items": {
+                  "$ref": "#/components/schemas/Package"
+                },
+                "maxItems": 50000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packages"
+          }
+        },
+        "required": [
+          "host",
+          "metrics"
+        ],
+        "title": "HeartbeatRequest",
+        "type": "object"
+      },
+      "HostInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_version": {
+            "maxLength": 64,
+            "title": "Agent Version",
+            "type": "string"
+          },
+          "arch": {
+            "maxLength": 32,
+            "title": "Arch",
+            "type": "string"
+          },
+          "hostname": {
+            "maxLength": 253,
+            "minLength": 1,
+            "title": "Hostname",
+            "type": "string"
+          },
+          "kernel": {
+            "maxLength": 200,
+            "title": "Kernel",
+            "type": "string"
+          },
+          "os": {
+            "maxLength": 200,
+            "title": "Os",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "os",
+          "kernel",
+          "arch",
+          "agent_version"
+        ],
+        "title": "HostInfo",
+        "type": "object"
+      },
+      "LastMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu_count": {
+            "minimum": 0.0,
+            "title": "Cpu Count",
+            "type": "integer"
+          },
+          "disk_free_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Free Bytes",
+            "type": "integer"
+          },
+          "disk_total_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Total Bytes",
+            "type": "integer"
+          },
+          "load1": {
+            "minimum": 0.0,
+            "title": "Load1",
+            "type": "number"
+          },
+          "mem_available_bytes": {
+            "minimum": 0.0,
+            "title": "Mem Available Bytes",
+            "type": "integer"
+          },
+          "mem_total_bytes": {
+            "minimum": 0.0,
+            "title": "Mem Total Bytes",
+            "type": "integer"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "uptime_seconds": {
+            "minimum": 0.0,
+            "title": "Uptime Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uptime_seconds",
+          "load1",
+          "cpu_count",
+          "mem_total_bytes",
+          "mem_available_bytes",
+          "disk_total_bytes",
+          "disk_free_bytes",
+          "received_at"
+        ],
+        "title": "LastMetrics",
+        "type": "object"
+      },
+      "Metrics": {
+        "additionalProperties": false,
+        "description": "Point-in-time host metrics. A missing source is reported as zero, not omitted.",
+        "properties": {
+          "cpu_count": {
+            "minimum": 0.0,
+            "title": "Cpu Count",
+            "type": "integer"
+          },
+          "disk_free_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Free Bytes",
+            "type": "integer"
+          },
+          "disk_total_bytes": {
+            "minimum": 0.0,
+            "title": "Disk Total Bytes",
+            "type": "integer"
+          },
+          "load1": {
+            "minimum": 0.0,
+            "title": "Load1",
+            "type": "number"
+          },
+          "mem_available_bytes": {
+            "minimum": 0.0,
+            "title": "Mem Available Bytes",
+            "type": "integer"
+          },
+          "mem_total_bytes": {
+            "minimum": 0.0,
+            "title": "Mem Total Bytes",
+            "type": "integer"
+          },
+          "uptime_seconds": {
+            "minimum": 0.0,
+            "title": "Uptime Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uptime_seconds",
+          "load1",
+          "cpu_count",
+          "mem_total_bytes",
+          "mem_available_bytes",
+          "disk_total_bytes",
+          "disk_free_bytes"
+        ],
+        "title": "Metrics",
+        "type": "object"
+      },
+      "Package": {
+        "additionalProperties": false,
+        "properties": {
+          "arch": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Arch",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 256,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "Package",
+        "type": "object"
+      },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enroll_token": {
+            "maxLength": 256,
+            "title": "Enroll Token",
+            "type": "string"
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostInfo"
+          }
+        },
+        "required": [
+          "enroll_token",
+          "host"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RegisterResponse": {
+        "properties": {
+          "agent_id": {
+            "format": "uuid",
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_token": {
+            "description": "Shown once. The server stores only its hash.",
+            "title": "Agent Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "agent_token"
+        ],
+        "title": "RegisterResponse",
+        "type": "object"
+      },
+      "Task": {
+        "description": "A unit of work for the agent.\n\nMutating kinds carry an operator-signed envelope (ADR-0001). The server relays\n`envelope_b64`, `key_id` and `sig_b64` untouched and never produces them itself.",
+        "properties": {
+          "envelope_b64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope B64"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload"
+          },
+          "sig_b64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sig B64"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "kind"
+        ],
+        "title": "Task",
+        "type": "object"
+      },
+      "TasksResponse": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "title": "TasksResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "daemon",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/agents": {
+      "get": {
+        "operationId": "list_agents_api_v1_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Agents",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/agents/heartbeat": {
+      "post": {
+        "operationId": "heartbeat_api_v1_agents_heartbeat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Heartbeat",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/agents/register": {
+      "post": {
+        "operationId": "register_api_v1_agents_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/v1/agents/tasks": {
+      "get": {
+        "operationId": "tasks_api_v1_agents_tasks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tasks",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "meta"
+        ]
+      }
+    }
+  }
+}
