@@ -1,6 +1,6 @@
-# Install once: `uv tool install pre-commit && pre-commit install`
+# Install once: `pipx install pre-commit && pre-commit install` (or `uv tool install pre-commit`).
 # Generated files are checked by the contract CI job; hooks must not rewrite them.
-exclude: ^(api/openapi\.json|web/src/api/schema\.d\.ts)$
+exclude: ^(web/src/api/schema\.d\.ts|protocol/gen\.go|server/internal/api/(gen\.go|openapi\.yaml)|server/internal/db/(db|models|copyfrom|[a-z_]+\.sql)\.go)$
 
 repos:
   - repo: https://github.com/gitleaks/gitleaks
@@ -30,17 +30,7 @@ repos:
         name: gofmt
         language: system
         entry: gofmt -l -w
-        files: ^agent/.*\.go$
-      - id: ruff-check
-        name: ruff check
-        language: system
-        entry: uv run --project server ruff check --fix --force-exclude
-        files: ^server/.*\.py$
-      - id: ruff-format
-        name: ruff format
-        language: system
-        entry: uv run --project server ruff format --force-exclude
-        files: ^server/.*\.py$
+        files: ^(agent|protocol|server)/.*\.go$
       - id: biome
         name: biome
         language: system
