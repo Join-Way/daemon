@@ -58,6 +58,7 @@ def settings(database_url: str) -> Settings:
         enroll_token=SecretStr(ENROLL_TOKEN),
         admin_token=SecretStr(ADMIN_TOKEN),
         offline_after_seconds=90,
+        jobs_enabled=False,
     )
 
 
@@ -65,7 +66,12 @@ def settings(database_url: str) -> Settings:
 async def app(settings: Settings) -> AsyncIterator[FastAPI]:
     app = create_app(settings)
     async with app.state.engine.begin() as conn:
-        await conn.execute(text("TRUNCATE agents CASCADE"))
+        await conn.execute(
+            text(
+                "TRUNCATE agents, checks, alerts, notifications, check_results, scheduled_jobs "
+                "RESTART IDENTITY CASCADE"
+            )
+        )
     yield app
     await app.state.engine.dispose()
 
