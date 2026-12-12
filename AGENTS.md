@@ -51,6 +51,7 @@ agent/            Go module github.com/join-way/daemon/agent
   internal/collect/   host facts, metrics, package inventory (read-only)
   internal/client/    HTTP client for the server API
   internal/state/     agent identity file (0600, atomic writes)
+  internal/keys/      operator keys: keygen, parse, pinned keys file (read-only for the agent)
 server/           FastAPI app (uv project)
   app/            config, db, models, schemas, security, api/
   migrations/     Alembic
@@ -93,19 +94,27 @@ Data model (start):
 Threat: an attacker who controls daemon-server (or the DB, or the TLS path) tries to make agents run commands. Rule: **the server is never a source of trust for the agent**.
 
 - **Key:** ed25519. The operator (an agency, or one key per person) generates the keypair locally, for example with a `daemon-agent keygen` subcommand. The private key stays on the operator's machine or hardware key. **The server never stores it and never sees it.**
-- **Pinning happens out-of-band, at install:** `-operator-key <base64 pubkey>` / `DAEMON_OPERATOR_KEY`, passed in the same install command as the enrollment token. The agent writes it to `state.json` **before** it first contacts the server. It is never read from any server response.
+- **Pinning happens out-of-band, at install:** `daemon-agent pin-key <base64 pubkey>` (or `-operator-key` / `DAEMON_OPERATOR_KEY` passed to the installer), run as root in the same install command as the enrollment token. It writes the key to the operator keys file **before** the agent first contacts the server. Keys are never read from any server response. The long-running agent never pins keys; it only reads the file.
   - Not TOFU from the server. If the agent fetched the key from the server at enrollment, a compromised server would just hand out its own key to every new host.
   - The dashboard may *display* an install command that includes the public key for convenience. That is acceptable because the operator copies and runs it themselves, but the security property comes from the operator checking the key fingerprint, not from the server.
-- **state.json from Milestone 1:**
-  ```json
-  { "server": "...", "agent_id": "...", "agent_token": "...",
-    "state_version": 1,
+- **Two files, two owners (from Milestone 1).** Trust material and agent identity have different writers, so they live apart:
+
+  | File | Owner / mode | Written by | Contents |
+  |---|---|---|---|
+  | `/etc/daemon-agent/operator-keys.json` | `root:daemon-agent` `0640` | root only (`pin-key`, installer; later the helper for `key_update`) | pinned operator public keys |
+  | `/var/lib/daemon-agent/state.json` | `daemon-agent` `0600` | the agent | identity, token, replay seen-set |
+
+  ```jsonc
+  // operator-keys.json
+  { "keys_version": 1,
     "operator_keys": [ { "id": "ed25519:<fingerprint>", "pubkey": "<base64>" } ] }
+  // state.json
+  { "state_version": 1, "server": "...", "agent_id": "...", "agent_token": "..." }
   ```
-  `operator_keys` is a **list**, so rotation and several operators work without a format change. An empty list is allowed in M1–M3.
+  `operator_keys` is a **list**, so rotation and several operators work without a format change. An empty list (or a missing file) is allowed in M1–M3. Under `ProtectSystem=strict`, `/etc` is read-only for the agent service, so systemd itself guarantees that a compromised agent process cannot re-pin keys. Both files are written atomically (temp file in the same directory, fsync, rename).
 - **Default deny:** with no pinned key, the agent **refuses every mutating task**. Read-only collection keeps working. Installing without a key is a conscious choice to run "read-only forever on this host".
 - **Changing pinned keys never goes through the server unauthenticated:**
-  - Add or rotate: a `key_update` task **signed by a currently pinned key**.
+  - Add or rotate: a `key_update` task **signed by a currently pinned key**, executed by the privileged helper (M4), because only root can write the keys file.
   - Or a local action on the host: re-run the installer, or `daemon-agent pin-key`, which needs root/sudo on that host.
   - Losing every operator key means re-pinning locally on each host. That is the intended cost of the guarantee, and the docs must say so plainly.
 - **Signed task envelope (M4, defined in ADR-0001 now so it does not change):** the signature covers `agent_id`, `task_id`, `kind`, `payload`, `issued_at` and `expires_at`. The agent rejects:
@@ -114,9 +123,13 @@ Threat: an attacker who controls daemon-server (or the DB, or the TLS path) trie
   - a `task_id` it has already executed (keep a bounded seen-set in state);
   - an unknown key id;
   - any `kind` that is mutating but unsigned.
-  Signatures are made over canonical bytes (a fixed JSON canonicalization or a protobuf/CBOR envelope). Never sign "whatever JSON the server sends".
+- **Sign opaque bytes, not JSON.** The operator tool serializes the envelope once and signs those exact bytes. The server stores and relays `{ "envelope_b64": "...", "key_id": "...", "sig_b64": "..." }` without touching them. The verifier checks the signature over the decoded bytes **first** and parses the envelope only after that. No canonicalization step exists, so there is nothing to get subtly wrong. Never sign "whatever JSON the server sends".
+- **Recurring work is a signed policy, not a stream of signed tasks.** A nightly backup must not need an operator to sign every run. The envelope therefore has two shapes:
+  - `task`: one execution, short `expires_at`, replay-protected by `task_id`;
+  - `policy`: a standing permission such as "`backup.run` for repository X, at most once per 24 h, valid until Y". The host stores it and runs it on its own schedule. A policy is revoked by expiry or by a newer signed policy with the same `policy_id`.
+- **The helper keeps its own replay state.** It does not trust the agent's seen-set, because a compromised agent could replay an old signed task to it. Its seen-set lives in a root-owned file (`/var/lib/daemon-agent-helper/`).
 - **What stays unsigned:** read-only task kinds (collect inventory, run a scan) may be unsigned. The agent holds an explicit allowlist of such kinds; everything else requires a signature.
-- **Tests (M1):** the state file round-trips `operator_keys`; `-operator-key` rejects malformed keys; the agent never writes `operator_keys` from network input (enforced in a unit test of the enroll path).
+- **Tests (M1):** the keys file round-trips `operator_keys`; `pin-key` / `-operator-key` rejects malformed keys; the agent never writes the keys file from network input (enforced in a unit test of the enroll path: enrollment only ever writes `state.json`).
 
 ## Metrics retention
 
@@ -174,10 +187,10 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 **Install profiles (installer flag `--profile`):**
 - `hangar` (default): no extra groups.
-- `watch`: adds `systemd-journal` (and `adm` on Debian/Ubuntu). The installer **prints exactly which groups it adds and why** before doing it.
+- `watch`: adds `systemd-journal` (and `adm` on Debian/Ubuntu). The installer **prints exactly which groups it adds and why** before doing it. It only adds groups that exist on the host: systemd refuses to start a unit whose `SupplementaryGroups=` names a missing group (`status=216/GROUP`).
 - `full`: also installs the privileged helper (M4+).
 
-**systemd hardening for `daemon-agent.service` (M1):** `User=daemon-agent`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` (empty), `ProtectSystem=strict`, `ReadWritePaths=/var/lib/daemon-agent`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectKernelTunables=yes`, `ProtectKernelModules=yes`, `ProtectControlGroups=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallArchitectures=native`. The `watch` profile adds only `SupplementaryGroups=systemd-journal adm`. Check the result with `systemd-analyze security daemon-agent`; record the score in the docs and do not let it regress.
+**systemd hardening for `daemon-agent.service` (M1):** `User=daemon-agent`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=` (empty), `AmbientCapabilities=` (empty), `ProtectSystem=strict`, `ReadWritePaths=/var/lib/daemon-agent`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectKernelTunables=yes`, `ProtectKernelModules=yes`, `ProtectControlGroups=yes`, `RestrictSUIDSGID=yes`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallArchitectures=native`. The `watch` profile adds only `SupplementaryGroups=` with the groups that exist (`systemd-journal`, plus `adm` on Debian/Ubuntu), via a drop-in file so the base unit never changes. Check the result with `systemd-analyze security daemon-agent`; record the score in the docs and do not let it regress.
 
 **The agent reports its own capabilities.** Each heartbeat includes `capabilities` (for example `{"auth_logs": "journald", "port_owners": false, "helper": false}`), detected at runtime by actually trying to read, not by guessing from group names. The dashboard shows per host what daemon can and cannot see, so "this server isn't monitored for logins" is visible, not a surprise.
 
@@ -185,8 +198,9 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 - **Read-only by default.** Collecting data must not change the host. Any action that mutates the host belongs to a later module and needs signed tasks.
 - Runs as a dedicated `daemon-agent` user under a hardened systemd unit, never as root. Each extra access is granted per feature (see "Privilege model").
-- Identity is stored at `/var/lib/daemon-agent/state.json` with mode 0600, written atomically. It includes `state_version` and `operator_keys` (see "Operator key pinning"). Keep the file owned by root and readable by the agent user, so a compromised agent process cannot re-pin keys.
-- Flags/env: `-server`/`DAEMON_SERVER`, `-enroll-token`/`DAEMON_ENROLL_TOKEN` (first run only), `-operator-key`/`DAEMON_OPERATOR_KEY` (pinned at install, never fetched from the server), `-state`, `-disk`, `-interval` (30s), `-inventory-interval` (1h), `-once` (one heartbeat and exit, used to test an install), `-version` (set via `-ldflags "-X main.version=…"`).
+- Identity is stored at `/var/lib/daemon-agent/state.json` (owned by `daemon-agent`, mode 0600, written atomically, with `state_version`). Pinned keys live separately in root-owned `/etc/daemon-agent/operator-keys.json`, which the agent can read but not write (see "Operator key pinning").
+- Subcommands: `run` (default), `keygen` (operator machine: writes an ed25519 keypair, prints the public key and fingerprint), `pin-key <pubkey>` (host, root: adds a key to the keys file).
+- Flags/env for `run`: `-server`/`DAEMON_SERVER`, `-enroll-token`/`DAEMON_ENROLL_TOKEN` (first run only), `-state`, `-keys` (default `/etc/daemon-agent/operator-keys.json`), `-disk`, `-interval` (30s), `-inventory-interval` (1h), `-once` (one heartbeat and exit, used to test an install), `-version` (set via `-ldflags "-X main.version=…"`). `-operator-key`/`DAEMON_OPERATOR_KEY` belongs to the installer and `pin-key`, never to `run`: the running agent does not pin keys.
 - A missing metric source yields zero values, not a crash: a partial heartbeat beats none.
 - Linux-only code (`statfs`, anything `syscall`-specific) goes behind `//go:build linux`, with a `//go:build !linux` stub so the team can build and run unit tests on **Windows** and macOS. The agent only *ships* for Linux.
 - Windows dev specifics:
@@ -230,7 +244,7 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 **Milestone 1: agent → server → screen (week 1)**
 1. Monorepo skeleton, CI, pre-commit, ADR-0001.
 2. Server: register / heartbeat / tasks / list endpoints, models, first Alembic migration, tests.
-3. Agent: enroll, heartbeat loop, package inventory, state file (with `state_version` + `operator_keys`), `-operator-key` pinning at install, `keygen` subcommand, `-once`, `capabilities` self-report in the heartbeat.
+3. Agent: enroll, heartbeat loop, package inventory, state file (`state_version`), root-owned operator keys file, `pin-key` and `keygen` subcommands, `-once`, `capabilities` self-report in the heartbeat.
 4. Web: admin-token login, server table (status, OS, load, memory %, disk %, packages, agent version), auto-refresh.
 5. `deploy/`: docker-compose (server + postgres; the server image is multi-stage, building web first and copying `dist` into the Python image; the entrypoint runs `alembic upgrade head` and then uvicorn), hardened systemd unit (`systemd-analyze security` score in the docs), install script with `--profile hangar|watch`, and `docs/threat-model.md` with the privilege table.
 6. Deploy to the team VPS and enroll the VPS itself.
