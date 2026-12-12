@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/join-way/daemon/agent/internal/collect"
+	"github.com/join-way/daemon/protocol"
 )
 
 // maxResponseBytes caps how much of a response body the agent will read.
@@ -24,31 +24,6 @@ const maxResponseBytes = 1 << 20
 // ErrUnauthorized means the server rejected the agent's credentials. The agent
 // must stop and ask for re-enrollment; it never re-enrolls on its own.
 var ErrUnauthorized = errors.New("server rejected the agent credentials (401)")
-
-// RegisterResponse is returned once at enrollment.
-type RegisterResponse struct {
-	AgentID    string `json:"agent_id"`
-	AgentToken string `json:"agent_token"`
-}
-
-// HeartbeatRequest is one heartbeat. Packages is nil except when an inventory is due.
-type HeartbeatRequest struct {
-	Host         collect.Host      `json:"host"`
-	Metrics      collect.Metrics   `json:"metrics"`
-	Capabilities map[string]any    `json:"capabilities"`
-	Packages     []collect.Package `json:"packages,omitempty"`
-}
-
-// Task is a unit of work. Mutating kinds carry an operator-signed envelope
-// that the agent verifies against its pinned keys; the server only relays it.
-type Task struct {
-	TaskID      string         `json:"task_id"`
-	Kind        string         `json:"kind"`
-	Payload     map[string]any `json:"payload,omitempty"`
-	EnvelopeB64 string         `json:"envelope_b64,omitempty"`
-	KeyID       string         `json:"key_id,omitempty"`
-	SigB64      string         `json:"sig_b64,omitempty"`
-}
 
 // Client is an API v1 client.
 type Client struct {
@@ -106,28 +81,26 @@ func New(base *url.URL, version string) *Client {
 }
 
 // Register enrolls this host and returns its identity.
-func (c *Client) Register(ctx context.Context, enrollToken string, host collect.Host) (RegisterResponse, error) {
-	body := map[string]any{"enroll_token": enrollToken, "host": host}
-	var out RegisterResponse
+func (c *Client) Register(ctx context.Context, enrollToken string, host protocol.HostInfo) (protocol.RegisterResponse, error) {
+	body := protocol.RegisterRequest{EnrollToken: enrollToken, Host: host}
+	var out protocol.RegisterResponse
 	if err := c.do(ctx, http.MethodPost, "/api/v1/agents/register", "", body, http.StatusCreated, &out); err != nil {
-		return RegisterResponse{}, err
+		return protocol.RegisterResponse{}, err
 	}
-	if out.AgentID == "" || out.AgentToken == "" {
-		return RegisterResponse{}, errors.New("register: server returned an empty identity")
+	if out.AgentId == "" || out.AgentToken == "" {
+		return protocol.RegisterResponse{}, errors.New("register: server returned an empty identity")
 	}
 	return out, nil
 }
 
 // Heartbeat sends host info and metrics.
-func (c *Client) Heartbeat(ctx context.Context, token string, req HeartbeatRequest) error {
+func (c *Client) Heartbeat(ctx context.Context, token string, req protocol.HeartbeatRequest) error {
 	return c.do(ctx, http.MethodPost, "/api/v1/agents/heartbeat", token, req, http.StatusNoContent, nil)
 }
 
 // Tasks polls for pending tasks.
-func (c *Client) Tasks(ctx context.Context, token string) ([]Task, error) {
-	var out struct {
-		Tasks []Task `json:"tasks"`
-	}
+func (c *Client) Tasks(ctx context.Context, token string) ([]protocol.Task, error) {
+	var out protocol.TasksResponse
 	if err := c.do(ctx, http.MethodGet, "/api/v1/agents/tasks", token, nil, http.StatusOK, &out); err != nil {
 		return nil, err
 	}

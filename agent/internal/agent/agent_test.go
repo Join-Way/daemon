@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/join-way/daemon/agent/internal/client"
 	"github.com/join-way/daemon/agent/internal/collect"
 	"github.com/join-way/daemon/agent/internal/keys"
 	"github.com/join-way/daemon/agent/internal/state"
+	"github.com/join-way/daemon/protocol"
 )
 
 const dpkgSample = "bash\t5.2.21-2ubuntu4\tamd64\tii \nopenssl\t3.0.13\tamd64\tii \n"
@@ -28,7 +28,7 @@ const dpkgSample = "bash\t5.2.21-2ubuntu4\tamd64\tii \nopenssl\t3.0.13\tamd64\ti
 type fakeServer struct {
 	t          *testing.T
 	mu         sync.Mutex
-	heartbeats []client.HeartbeatRequest
+	heartbeats []protocol.HeartbeatRequest
 	rejectAll  atomic.Bool
 	srv        *httptest.Server
 }
@@ -55,7 +55,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var hb client.HeartbeatRequest
+		var hb protocol.HeartbeatRequest
 		if err := json.NewDecoder(r.Body).Decode(&hb); err != nil {
 			t.Error(err)
 		}
@@ -73,10 +73,10 @@ func newFakeServer(t *testing.T) *fakeServer {
 }
 
 // got returns a copy of the heartbeats received so far.
-func (f *fakeServer) got() []client.HeartbeatRequest {
+func (f *fakeServer) got() []protocol.HeartbeatRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]client.HeartbeatRequest(nil), f.heartbeats...)
+	return append([]protocol.HeartbeatRequest(nil), f.heartbeats...)
 }
 
 func testConfig(t *testing.T, server string) Config {
@@ -124,10 +124,10 @@ func TestOnceEnrollsAndSendsInventory(t *testing.T) {
 		t.Fatalf("heartbeats = %d", len(got))
 	}
 	hb := got[0]
-	if hb.Host.Hostname != "web-1" || len(hb.Packages) != 2 || hb.Metrics.DiskTotalBytes != 100 {
+	if hb.Host.Hostname != "web-1" || hb.Packages == nil || len(*hb.Packages) != 2 || hb.Metrics.DiskTotalBytes != 100 {
 		t.Errorf("heartbeat = %+v", hb)
 	}
-	if hb.Capabilities["packages"] != "dpkg" || hb.Capabilities["port_owners"] != false {
+	if hb.Capabilities == nil || (*hb.Capabilities)["packages"] != "dpkg" || (*hb.Capabilities)["port_owners"] != false {
 		t.Errorf("capabilities = %v", hb.Capabilities)
 	}
 }
@@ -260,18 +260,19 @@ func TestLoopRunsUntilCancelled(t *testing.T) {
 func TestAuthorizeDefaultsToDeny(t *testing.T) {
 	pub, _, _ := keys.Generate(nil)
 	pinned := []keys.Key{{ID: keys.Fingerprint(pub), PubKey: keys.EncodePublicKey(pub)}}
-	signed := client.Task{TaskID: "t", Kind: "backup.run", EnvelopeB64: "e", KeyID: pinned[0].ID, SigB64: "s"}
+	str := func(s string) *string { return &s }
+	signed := protocol.Task{TaskId: "t", Kind: "backup.run", EnvelopeB64: str("e"), KeyId: str(pinned[0].ID), SigB64: str("s")}
 
 	cases := []struct {
 		name   string
-		task   client.Task
+		task   protocol.Task
 		pinned []keys.Key
 		want   error
 	}{
-		{"unsigned mutating", client.Task{TaskID: "t", Kind: "backup.run"}, pinned, ErrUnsignedMutating},
-		{"unsigned unknown kind", client.Task{TaskID: "t", Kind: "shell"}, pinned, ErrUnsignedMutating},
+		{"unsigned mutating", protocol.Task{TaskId: "t", Kind: "backup.run"}, pinned, ErrUnsignedMutating},
+		{"unsigned unknown kind", protocol.Task{TaskId: "t", Kind: "shell"}, pinned, ErrUnsignedMutating},
 		{"signed, no keys pinned", signed, nil, ErrNoPinnedKeys},
-		{"signed by unknown key", client.Task{TaskID: "t", Kind: "x", EnvelopeB64: "e", KeyID: "ed25519:other", SigB64: "s"}, pinned, ErrUnknownKey},
+		{"signed by unknown key", protocol.Task{TaskId: "t", Kind: "x", EnvelopeB64: str("e"), KeyId: str("ed25519:other"), SigB64: str("s")}, pinned, ErrUnknownKey},
 		{"signed by pinned key", signed, pinned, ErrNotImplemented},
 	}
 	for _, tc := range cases {

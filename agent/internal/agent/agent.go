@@ -13,6 +13,7 @@ import (
 	"github.com/join-way/daemon/agent/internal/collect"
 	"github.com/join-way/daemon/agent/internal/keys"
 	"github.com/join-way/daemon/agent/internal/state"
+	"github.com/join-way/daemon/protocol"
 )
 
 // ErrReenroll means the server rejected the agent token. The agent stops and a
@@ -120,7 +121,7 @@ func (r *runner) ensureEnrolled(ctx context.Context) error {
 		return err
 	}
 	api := client.New(u, r.cfg.Version)
-	reg, err := api.Register(ctx, r.cfg.EnrollToken, r.cfg.Collector.Host(r.cfg.Version))
+	reg, err := api.Register(ctx, r.cfg.EnrollToken, client.HostInfo(r.cfg.Collector.Host(r.cfg.Version)))
 	if err != nil {
 		if errors.Is(err, client.ErrUnauthorized) {
 			return errors.New("enrollment rejected: the enrollment token is wrong or expired")
@@ -129,7 +130,7 @@ func (r *runner) ensureEnrolled(ctx context.Context) error {
 	}
 	// Enrollment writes the identity and nothing else. Operator keys are never
 	// taken from a server response (ADR-0001).
-	st = state.State{Server: u.String(), AgentID: reg.AgentID, AgentToken: reg.AgentToken}
+	st = state.State{Server: u.String(), AgentID: reg.AgentId, AgentToken: reg.AgentToken}
 	if err := state.Save(r.cfg.StatePath, st); err != nil {
 		return fmt.Errorf("save state: %w", err)
 	}
@@ -154,10 +155,11 @@ func (r *runner) loadKeys() {
 
 func (r *runner) tick(ctx context.Context) error {
 	c := r.cfg.Collector
-	req := client.HeartbeatRequest{
-		Host:         c.Host(r.cfg.Version),
-		Metrics:      c.Metrics(r.cfg.Disk),
-		Capabilities: c.Capabilities(),
+	caps := c.Capabilities()
+	req := protocol.HeartbeatRequest{
+		Host:         client.HostInfo(c.Host(r.cfg.Version)),
+		Metrics:      client.Metrics(c.Metrics(r.cfg.Disk)),
+		Capabilities: &caps,
 	}
 	inventoryDue := r.lastInventory.IsZero() || time.Since(r.lastInventory) >= r.cfg.InventoryInterval
 	if inventoryDue {
@@ -165,10 +167,8 @@ func (r *runner) tick(ctx context.Context) error {
 		if err != nil {
 			r.log.Warn("package inventory unavailable", "err", err)
 		} else {
-			req.Packages = pkgs
-			if pkgs == nil {
-				req.Packages = []collect.Package{}
-			}
+			wire := client.Packages(pkgs)
+			req.Packages = &wire
 		}
 	}
 
@@ -185,7 +185,7 @@ func (r *runner) tick(ctx context.Context) error {
 	}
 	for _, t := range tasks {
 		if err := Authorize(t, r.pinned); err != nil {
-			r.log.Warn("task refused", "task_id", t.TaskID, "kind", t.Kind, "reason", err)
+			r.log.Warn("task refused", "task_id", t.TaskId, "kind", t.Kind, "reason", err)
 			continue
 		}
 		// No task kinds are implemented yet; Authorize refuses everything.

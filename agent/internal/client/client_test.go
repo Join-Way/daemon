@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/join-way/daemon/agent/internal/collect"
+	"github.com/join-way/daemon/protocol"
 )
 
 func TestValidateServerURL(t *testing.T) {
@@ -70,8 +70,8 @@ func TestRegister(t *testing.T) {
 			t.Error("register must not send a bearer token")
 		}
 		var body struct {
-			EnrollToken string       `json:"enroll_token"`
-			Host        collect.Host `json:"host"`
+			EnrollToken string            `json:"enroll_token"`
+			Host        protocol.HostInfo `json:"host"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
@@ -82,11 +82,11 @@ func TestRegister(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"agent_id": "id-1", "agent_token": "dmn_agt_abc"}`)
 	})
-	got, err := c.Register(context.Background(), "enroll", collect.Host{Hostname: "web-1"})
+	got, err := c.Register(context.Background(), "enroll", protocol.HostInfo{Hostname: "web-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AgentID != "id-1" || got.AgentToken != "dmn_agt_abc" {
+	if got.AgentId != "id-1" || got.AgentToken != "dmn_agt_abc" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestUnauthorizedIsDistinguishable(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
-	err := c.Heartbeat(context.Background(), "dmn_agt_x", HeartbeatRequest{})
+	err := c.Heartbeat(context.Background(), "dmn_agt_x", protocol.HeartbeatRequest{})
 	if !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("err = %v", err)
 	}
@@ -115,7 +115,7 @@ func TestHeartbeatSendsBearerAndOmitsEmptyPackages(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	if err := c.Heartbeat(context.Background(), "dmn_agt_x", HeartbeatRequest{}); err != nil {
+	if err := c.Heartbeat(context.Background(), "dmn_agt_x", protocol.HeartbeatRequest{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -144,7 +144,7 @@ func TestDoesNotFollowRedirects(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, evil.URL, http.StatusTemporaryRedirect)
 	})
-	if err := c.Heartbeat(context.Background(), "dmn_agt_x", HeartbeatRequest{}); err == nil {
+	if err := c.Heartbeat(context.Background(), "dmn_agt_x", protocol.HeartbeatRequest{}); err == nil {
 		t.Error("a redirect must not count as success")
 	}
 	if leaked {
@@ -157,7 +157,7 @@ func TestUnexpectedStatusIncludesBodySnippet(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = io.WriteString(w, `{"detail": "bad metrics"}`)
 	})
-	err := c.Heartbeat(context.Background(), "t", HeartbeatRequest{})
+	err := c.Heartbeat(context.Background(), "t", protocol.HeartbeatRequest{})
 	if err == nil || errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("err = %v", err)
 	}
