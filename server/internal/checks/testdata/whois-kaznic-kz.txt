@@ -1,0 +1,8 @@
+Whois Server for the .kz and .xn--80ao21a top level domains.
+
+Domain Name............: example.kz
+
+Domain created.........: 1998-11-10 13:25:38 (GMT+0:00)
+Last modified..........: 2022-12-21 08:23:43 (GMT+0:00)
+Expiration date........: 2031-01-01 18:59:59 (GMT+0:00)
+Domain status..........: ok - Normal state.

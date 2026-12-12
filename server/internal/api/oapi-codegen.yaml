@@ -1,0 +1,13 @@
+# Server interface for net/http (Go 1.22+ routing), generated from api/openapi.yaml.
+# Wire types are not generated here: they come from the shared protocol module
+# (dot-imported), so agent and server use the very same structs.
+package: api
+output: gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+additional-imports:
+  - package: github.com/join-way/daemon/protocol
+    alias: .
+output-options:
+  skip-prune: true

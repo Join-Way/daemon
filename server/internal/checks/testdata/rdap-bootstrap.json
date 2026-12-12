@@ -1,0 +1,6 @@
+{
+  "services": [
+    [["com", "net"], ["https://rdap.verisign.com/com/v1/"]],
+    [["org"], ["http://rdap.example-org.test/", "https://rdap.publicinterestregistry.org/rdap/"]]
+  ]
+}

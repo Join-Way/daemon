@@ -1,0 +1,12 @@
+-- Retention deletes in small batches (ctid + LIMIT), never one giant DELETE.
+-- One query per table: no table names are ever built from strings.
+
+-- name: DeleteHeartbeatsBefore :execrows
+DELETE FROM heartbeats WHERE ctid IN (
+    SELECT h.ctid FROM heartbeats h WHERE h.received_at < @cutoff LIMIT @batch
+);
+
+-- name: DeleteCheckResultsBefore :execrows
+DELETE FROM check_results WHERE ctid IN (
+    SELECT r.ctid FROM check_results r WHERE r.checked_at < @cutoff LIMIT @batch
+);
