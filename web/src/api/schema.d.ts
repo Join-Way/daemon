@@ -168,7 +168,11 @@ export interface components {
             /** Os */
             os: string;
         };
-        /** LastMetrics */
+        /**
+         * LastMetrics
+         * @description Metrics as stored on the agent row. Read back from JSON written by older
+         *     server versions, so unknown keys are ignored rather than rejected.
+         */
         LastMetrics: {
             /** Cpu Count */
             cpu_count: number;

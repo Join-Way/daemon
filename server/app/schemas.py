@@ -94,6 +94,11 @@ class TasksResponse(BaseModel):
 
 
 class LastMetrics(Metrics):
+    """Metrics as stored on the agent row. Read back from JSON written by older
+    server versions, so unknown keys are ignored rather than rejected."""
+
+    model_config = ConfigDict(extra="ignore")
+
     received_at: datetime
 
 

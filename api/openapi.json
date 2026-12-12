@@ -253,7 +253,7 @@
         "type": "object"
       },
       "LastMetrics": {
-        "additionalProperties": false,
+        "description": "Metrics as stored on the agent row. Read back from JSON written by older\nserver versions, so unknown keys are ignored rather than rejected.",
         "properties": {
           "cpu_count": {
             "minimum": 0.0,
