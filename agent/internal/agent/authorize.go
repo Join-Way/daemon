@@ -44,6 +44,6 @@ func Authorize(t client.Task, pinned []keys.Key) error {
 		return ErrUnknownKey
 	}
 	// Signature verification and the envelope checks (agent_id, expiry, replay)
-	// arrive with the first mutating task kind in Milestone 4.
+	// arrive with the first mutating task kind (a later module).
 	return ErrNotImplemented
 }

@@ -47,8 +47,10 @@ Install profiles (`--profile`):
 
 | Profile | Adds | Use it for |
 |---|---|---|
-| `hangar` (default) | nothing | metrics, packages, liveness |
-| `watch` | `systemd-journal` group (plus `adm` on Debian/Ubuntu); asks first | login and brute-force monitoring (Дежурный) |
+| `hangar` (default, the only one for now) | nothing | metrics, packages, liveness |
+
+A `watch` profile (log-reading groups for login monitoring) arrives with the
+Дежурный module; the installer refuses it until then.
 
 Useful commands:
 

@@ -53,8 +53,9 @@ Adding a service needs a new ADR.
 - Public keys are pinned on each host at install time by root
   (`daemon-agent pin-key`, or the installer's `--operator-key`). They are
   stored in `/etc/daemon-agent/operator-keys.json`, owned by
-  `root:daemon-agent` with mode `0640`. The agent reads this file but cannot
-  write it, and systemd's `ProtectSystem=strict` enforces that.
+  `root:root` with mode `0644` (public keys need integrity, not secrecy). The
+  agent reads this file but cannot write it, and systemd's
+  `ProtectSystem=strict` enforces that as well.
 - Agent identity (`agent_id`, token, replay state) lives separately in
   `/var/lib/daemon-agent/state.json`, owned by `daemon-agent` with mode `0600`.
 - No pinned key means the host is read-only for good: every mutating task is
@@ -64,7 +65,7 @@ Adding a service needs a new ADR.
   locally as root. Losing every operator key means re-pinning on each host by
   hand. That is the intended cost.
 
-Envelope (implemented in M4, fixed now):
+Envelope (implemented with the first mutating task kind, fixed now):
 
 - The operator tool serializes the envelope once and signs **those bytes**.
   The server relays `{envelope_b64, key_id, sig_b64}` untouched. The verifier
@@ -85,7 +86,8 @@ Envelope (implemented in M4, fixed now):
   systemd unit (no capabilities, `NoNewPrivileges`, `ProtectSystem=strict`, …).
 - Each extra access is granted per feature and documented in
   `docs/threat-model.md`. Auth logs are read through the `systemd-journal`
-  group (plus `adm` on Debian/Ubuntu) and only in the opt-in `watch` profile.
+  group (plus `adm` on Debian/Ubuntu) and only in an opt-in `watch` install
+  profile that arrives with Дежурный; today the installer offers only `hangar`.
   Logs are parsed on the host, and only structured events leave it.
 - Root-requiring work (backups, Docker inventory, patching) goes through a
   separate, tiny `daemon-agent-helper`. It has a fixed allowlist of typed

@@ -30,11 +30,9 @@ const FileVersion = 1
 // DefaultPath is the Linux default location of the pinned keys file.
 const DefaultPath = "/etc/daemon-agent/operator-keys.json"
 
-// FileMode lets root write and the agent's group read.
-const FileMode os.FileMode = 0o640
-
-// AgentGroup owns the keys file so the agent can read it.
-const AgentGroup = "daemon-agent"
+// FileMode lets root write and everyone read: the file holds public keys only,
+// so it needs no secrecy, only integrity (root:root, never agent-writable).
+const FileMode os.FileMode = 0o644
 
 // Key is one pinned operator public key.
 type Key struct {
@@ -44,7 +42,7 @@ type Key struct {
 
 // File is the pinned keys file.
 type File struct {
-	KeysVersion  int   `json:"keys_version"`
+	Version      int   `json:"version"`
 	OperatorKeys []Key `json:"operator_keys"`
 }
 
@@ -134,8 +132,8 @@ func Load(path string) ([]Key, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	if f.KeysVersion != FileVersion {
-		return nil, fmt.Errorf("%s: unsupported keys_version %d", path, f.KeysVersion)
+	if f.Version != FileVersion {
+		return nil, fmt.Errorf("%s: unsupported version %d", path, f.Version)
 	}
 	for _, k := range f.OperatorKeys {
 		pub, err := ParsePublicKey(k.PubKey)
@@ -164,7 +162,7 @@ func Pin(path string, pub ed25519.PublicKey) (bool, error) {
 		}
 	}
 	f := File{
-		KeysVersion:  FileVersion,
+		Version:      FileVersion,
 		OperatorKeys: append(existing, Key{ID: id, PubKey: EncodePublicKey(pub)}),
 	}
 	b, err := json.MarshalIndent(f, "", "  ")

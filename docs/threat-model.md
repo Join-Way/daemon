@@ -17,7 +17,7 @@ in the same pull request.
 
 | Part | Trusted for | Not trusted for |
 |---|---|---|
-| Operator key (private, operator's machine) | authorizing any change to a host (Milestone 4) | — |
+| Operator key (private, operator's machine) | authorizing any change to a host (signed tasks, a later module) | — |
 | daemon-server + database | storing monitoring data, relaying tasks | anything that changes a host; adding or changing operator keys |
 | daemon-agent process | collecting read-only data | writing operator keys; running unsigned mutating tasks |
 | Network between agent and server | nothing (TLS required) | — |
@@ -32,13 +32,13 @@ unit. It has no capabilities. Its only writable path is
 |---|---|---|---|
 | Metrics (`/proc`, `statfs`), OS info | nothing | — | on |
 | Package inventory (`dpkg-query`, `rpm -qa`, `apk`) | nothing | — | on |
-| Listening ports (`/proc/net/tcp*`) | nothing | — | on (Milestone 3) |
+| Listening ports (`/proc/net/tcp*`) | nothing | — | on (Дежурный) |
 | Port → owning process for other users' processes | `CAP_SYS_PTRACE` or root | not granted; ports are reported without owners | off |
-| Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | on (Milestone 3) |
-| System cron (`/etc/crontab`, `/etc/cron.d`, systemd timers) | nothing | — | on (Milestone 3) |
+| Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | on (Дежурный) |
+| System cron (`/etc/crontab`, `/etc/cron.d`, systemd timers) | nothing | — | on (Дежурный) |
 | Per-user crontabs | root | not granted; journald cron entries are used instead | off |
 | System binary integrity (`/usr/bin`, `/usr/sbin`) | nothing (world-readable) | — | Дежурный |
-| SSH logins, brute force, sudo use | read auth logs | journald via `systemd-journal`; Debian/Ubuntu text log via `adm` | `watch` install profile only |
+| SSH logins, brute force, sudo use | read auth logs | journald via `systemd-journal`; Debian/Ubuntu text log via `adm` | future `watch` install profile only (not offered yet) |
 | Docker / container images | Docker socket (root-equivalent) | never granted to the agent; privileged helper only | off |
 | Backups (RestoreRunner) | read app data, run dumps | privileged helper, signed tasks only | off |
 
@@ -62,7 +62,7 @@ with `systemd-analyze security daemon-agent`:
 
 | Where | Score (0 = best, 10 = worst) |
 |---|---|
-| Live system (Debian 12, `watch` profile) | **1.4 OK** |
+| Live system (Debian 12) | **1.4 OK** |
 | Offline check in CI (`--offline=true`) | 1.6, must stay ≤ 2.0 |
 
 CI fails if the offline score rises above 2.0.
@@ -72,11 +72,12 @@ CI fails if the offline score rises above 2.0.
 | Path | Owner, mode | Written by | Contains |
 |---|---|---|---|
 | `/usr/local/bin/daemon-agent` | `root:root 0755` | installer | the agent |
-| `/etc/daemon-agent/operator-keys.json` | `root:daemon-agent 0640` | root only (`pin-key`, installer) | pinned operator public keys |
+| `/etc/daemon-agent/operator-keys.json` | `root:root 0644` | root only (`pin-key`, installer) | pinned operator public keys |
 | `/var/lib/daemon-agent/state.json` | `daemon-agent 0600` | the agent | server URL, agent ID, agent token |
 
-The agent cannot write the keys file, for two reasons. It is owned by root
-with no group write bit. The unit also has `ProtectSystem=strict`, which
+The agent cannot write the keys file, for two reasons. It is owned by
+`root:root` and only root can write it (it holds public keys, so it is
+world-readable on purpose). The unit also has `ProtectSystem=strict`, which
 makes `/etc` read-only for the service even if the file mode were wrong.
 
 ## What leaves the host
@@ -96,11 +97,11 @@ lines or raw log lines.
 
 | Attacker controls | Gains | Cannot |
 |---|---|---|
-| daemon-server or its database | all monitoring data; can mark hosts offline, hide alerts, stop monitoring; can register fake agents with the enrollment token | run code on hosts; pin or rotate operator keys (keys never come from the server); forge signed tasks (Milestone 4) |
+| daemon-server or its database | all monitoring data; can mark hosts offline, hide alerts, stop monitoring; can register fake agents with the enrollment token | run code on hosts; pin or rotate operator keys (keys never come from the server); forge signed tasks |
 | The network path without TLS keys | nothing: agents refuse plain http to non-loopback hosts and never follow redirects | — |
 | One agent token (for example from a host backup) | can send fake heartbeats for that one host | read other hosts' data; act as admin |
-| The agent process on one host (an RCE in the agent) | what the `daemon-agent` user can read on that host (see the table above) | write operator keys; escalate through the helper (Milestone 4: the helper verifies operator signatures itself and keeps its own replay state) |
-| The operator's private key | can sign tasks for every host where it is pinned (Milestone 4) | — so keep it off servers, ideally on a hardware key; rotate through a `key_update` signed by another pinned key |
+| The agent process on one host (an RCE in the agent) | what the `daemon-agent` user can read on that host (see the table above) | write operator keys; escalate through the helper (later: the helper verifies operator signatures itself and keeps its own replay state) |
+| The operator's private key | can sign tasks for every host where it is pinned (once signed tasks exist) | — so keep it off servers, ideally on a hardware key; rotate through a `key_update` signed by another pinned key |
 
 ## Known gaps (MVP)
 
