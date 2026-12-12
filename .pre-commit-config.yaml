@@ -14,7 +14,8 @@ repos:
         exclude: ^web/tsconfig\.json$
       - id: end-of-file-fixer
       - id: trailing-whitespace
-        exclude: \.md$
+        # testdata holds real command output, trailing spaces included.
+        exclude: (\.md$|/testdata/)
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: detect-private-key
