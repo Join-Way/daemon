@@ -1,5 +1,6 @@
 import type { AgentSummary } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -12,17 +13,11 @@ import {
   formatAgo,
   formatBytes,
   formatPercent,
-  type Level,
   loadLevel,
   usageLevel,
   usedPercent,
 } from "@/lib/format";
-
-const levelClass: Record<Level, string> = {
-  ok: "",
-  warn: "text-amber-600 dark:text-amber-400 font-medium",
-  crit: "text-destructive font-semibold",
-};
+import { levelClass } from "./levels";
 
 function Usage({ total, free }: { total: number; free: number }) {
   const percent = usedPercent(total, free);
@@ -56,7 +51,15 @@ const AUTH_LOGS_LABEL: Record<string, string> = {
   none: "not visible",
 };
 
-export function ServerTable({ agents, now }: { agents: AgentSummary[]; now: number }) {
+export function ServerTable({
+  agents,
+  now,
+  onRemove,
+}: {
+  agents: AgentSummary[];
+  now: number;
+  onRemove: (agent: AgentSummary) => void;
+}) {
   if (agents.length === 0) {
     return (
       <div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
@@ -80,6 +83,7 @@ export function ServerTable({ agents, now }: { agents: AgentSummary[]; now: numb
             <TableHead className="text-right">Packages</TableHead>
             <TableHead>Login logs</TableHead>
             <TableHead>Agent</TableHead>
+            <TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -129,6 +133,13 @@ export function ServerTable({ agents, now }: { agents: AgentSummary[]; now: numb
                 </TableCell>
                 <TableCell className="text-muted-foreground font-mono text-xs">
                   {a.agent_version}
+                </TableCell>
+                <TableCell className="text-right">
+                  {a.status === "offline" && (
+                    <Button variant="ghost" size="sm" onClick={() => onRemove(a)}>
+                      Remove
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             );
