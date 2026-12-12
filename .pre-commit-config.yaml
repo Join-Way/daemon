@@ -1,0 +1,46 @@
+# Install once: `uv tool install pre-commit && pre-commit install`
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-json
+        exclude: ^web/tsconfig\.json$
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: detect-private-key
+
+  # Local hooks use the project's own pinned tools, so versions match CI.
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        language: system
+        entry: gofmt -l -w
+        files: ^agent/.*\.go$
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run --project server ruff check --fix --force-exclude
+        files: ^server/.*\.py$
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run --project server ruff format --force-exclude
+        files: ^server/.*\.py$
+      - id: biome
+        name: biome
+        language: system
+        # Runs from web/ so Biome picks up web/biome.json; checks the whole package.
+        entry: npm --prefix web run --silent format
+        pass_filenames: false
+        files: ^web/
