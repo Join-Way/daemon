@@ -1,0 +1,7 @@
+# Wire types shared by daemon-agent and daemon-server, generated from api/openapi.yaml.
+package: protocol
+output: gen.go
+generate:
+  models: true
+output-options:
+  skip-prune: true
