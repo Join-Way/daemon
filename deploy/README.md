@@ -1,17 +1,39 @@
 # Deploying daemon
 
+This guide covers the most common setup: one product on one VPS, one domain,
+Caddy for HTTPS and Telegram for alerts. You do not need to create a client or
+a project anywhere.
+
+You need:
+
+- a Linux VPS with Docker (Compose v2) and ports 80 and 443 open;
+- a DNS name such as `monitor.example.com` with an `A` record (and `AAAA`, if
+  the host has IPv6) pointing at the control plane;
+- [Caddy](https://caddyserver.com/docs/install) installed on that host.
+
+Read [Do not monitor a host only from itself](#do-not-monitor-a-host-only-from-itself)
+before you pick where the control plane runs.
+
 ## 1. Control plane: one binary + PostgreSQL
 
+Get the repository (or just `deploy/docker-compose.yml` and
+`deploy/.env.example`) onto the host, then:
+
 ```sh
-cp deploy/.env.example deploy/.env      # fill in three secrets: openssl rand -base64 32
+cp deploy/.env.example deploy/.env      # fill in three secrets
+chmod 600 deploy/.env
 docker compose -f deploy/docker-compose.yml up -d
 curl http://127.0.0.1:8080/healthz      # {"status":"ok"}
 ```
 
+Generate each secret separately with `openssl rand -hex 32`. Hex is safe inside
+the database URL that compose builds from `POSTGRES_PASSWORD`.
+
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
 `DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
-To build the image from a checkout instead:
+While the package is private, run `docker login ghcr.io` first with a token
+that has the `read:packages` scope. To build the image from a checkout instead:
 
 ```sh
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
@@ -29,19 +51,25 @@ The server applies database migrations on every start
 (`DAEMON_AUTO_MIGRATE=false` to turn that off and run
 `docker compose run --rm server migrate up` yourself) and serves the web UI at
 `/`, the API spec at `/openapi.yaml` and interactive API docs at `/docs`
-(`DAEMON_API_DOCS=false` hides them). It listens on `127.0.0.1:8080`. Publish
-it through the HTTPS reverse proxy you already run, for example with Caddy:
+(`DAEMON_API_DOCS=false` hides them).
+
+Without Docker, run the `daemon-server` release binary with the same
+`DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+
+### HTTPS with Caddy
+
+The server listens on `127.0.0.1:8080` only. Add this to
+`/etc/caddy/Caddyfile` and run `sudo systemctl reload caddy`:
 
 ```
-daemon.example.com {
+monitor.example.com {
     reverse_proxy 127.0.0.1:8080
 }
 ```
 
-Sign in to the dashboard with `DAEMON_ADMIN_TOKEN`.
-
-Without Docker, run the `daemon-server` release binary with the same
-`DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+Caddy gets and renews the certificate itself. Open
+`https://monitor.example.com` and sign in with `DAEMON_ADMIN_TOKEN`. Then
+[protect the dashboard](#protect-the-dashboard).
 
 ## 2. Operator key, once per operator, on your own machine
 
@@ -73,7 +101,7 @@ Then, on the host:
 
 ```sh
 sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \
-    --server https://daemon.example.com --binary ./daemon-agent
+    --server https://monitor.example.com --binary ./daemon-agent
 ```
 
 Check that the printed fingerprint matches the one from `keygen`. The server
@@ -101,6 +129,122 @@ If the server rejects the agent token, the agent exits with code 3 and
 systemd stops restarting it. To re-enroll, remove
 `/var/lib/daemon-agent/state.json` and run the installer again with an
 enrollment token.
+
+## 4. Telegram alerts
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`
+   and copy the bot token.
+2. Add the bot to your team chat (or open a private chat with it) and send
+   `/start` there.
+3. Read the chat id. This keeps the token out of your shell history:
+
+   ```sh
+   read -rs TG_TOKEN
+   curl -s "https://api.telegram.org/bot$TG_TOKEN/getUpdates"
+   unset TG_TOKEN
+   ```
+
+   Take `"chat":{"id":…}` from the answer. Group ids are negative.
+4. Set both values in `deploy/.env` and recreate the server:
+
+   ```sh
+   DAEMON_TELEGRAM_BOT_TOKEN=…
+   DAEMON_TELEGRAM_CHAT_ID=…
+   DAEMON_ALERT_LANGUAGE=ru    # or en
+   ```
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml up -d
+   ```
+
+You get a message when a problem opens and when it is resolved:
+
+| Problem | When |
+|---|---|
+| Server offline | no heartbeat for `DAEMON_OFFLINE_AFTER_SECONDS` (90) |
+| Site down | `DAEMON_CHECK_FAILURES_TO_DOWN` (2) failed checks in a row |
+| TLS certificate expiring | `DAEMON_CERT_WARN_DAYS` (14) or fewer left |
+| Domain expiring | `DAEMON_DOMAIN_WARN_DAYS` (30) or fewer left |
+
+Add your site on the **Sites** tab. To test delivery, stop the agent on a host
+(`sudo systemctl stop daemon-agent`), wait about two minutes, then start it
+again. Alerts that opened before Telegram was configured are not sent later. If
+nothing arrives, look at `docker compose -f deploy/docker-compose.yml logs server`.
+
+## Do not monitor a host only from itself
+
+If `daemon-server` runs on the VPS it monitors, a VPS outage takes down the
+dashboard and the alerts together with your site: **you get no message at all**.
+A stopped Docker, a full disk or a broken network do the same.
+
+- **Better:** run the control plane (this compose file and Caddy) on a second,
+  small host, and only the agent on the VPS you care about.
+- **If you have one host:** pair it with an uptime check that runs somewhere
+  else (any hosted monitoring service) and watches
+  `https://monitor.example.com/healthz`. It answers 200 when the server can
+  reach its database and 503 when it cannot.
+
+A single host still warns you about expiring certificates and domains, which is
+useful on its own. It cannot report its own death.
+
+## Protect the dashboard
+
+The dashboard is public as soon as Caddy serves it, and one token opens it.
+
+- **HTTPS only.** Keep the server on `127.0.0.1:8080` (the default
+  `DAEMON_BIND`) so that Caddy is the only way in.
+- **A long random token.** `DAEMON_ADMIN_TOKEN` from `openssl rand -hex 32`,
+  different from the enrollment token. To rotate it, change `deploy/.env` and
+  run `docker compose … up -d`. There is no login rate limit yet, so do not
+  pick a memorable one.
+- **Hide the API docs** if you do not use them: `DAEMON_API_DOCS=false`.
+- **Restrict who can reach it,** with one of the two options below.
+
+Agents and your external uptime check have no way to sign in at a gateway, so
+these paths must stay reachable from anywhere. The agent paths check their own
+tokens; `/healthz` reveals only whether the server is up.
+
+```
+/api/v1/agents/register
+/api/v1/agents/heartbeat
+/api/v1/agents/tasks
+/healthz
+```
+
+Do not open `/api/v1/agents*`: the list and delete endpoints are admin ones.
+
+### Option A: IP allowlist in Caddy
+
+For a fixed office or VPN address. Replace the example addresses with yours,
+including IPv6 ones if the domain has an `AAAA` record:
+
+```
+monitor.example.com {
+    @blocked {
+        not remote_ip 203.0.113.7 2001:db8::/48
+        not path /api/v1/agents/register /api/v1/agents/heartbeat /api/v1/agents/tasks /healthz
+    }
+    respond @blocked 403
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Check it from a phone on mobile data: `/` must answer 403 and `/healthz` 200.
+
+### Option B: Cloudflare Access
+
+For people without a fixed address. The domain must be proxied through
+Cloudflare (orange cloud) with SSL/TLS mode **Full (strict)**.
+
+1. In Zero Trust, add a self-hosted application for `monitor.example.com` and
+   allow only your team's e-mail addresses.
+2. Add a second application (or one per path) for the four paths above with a
+   **Bypass** policy for everyone. Without it agents stop reporting.
+3. In the server's firewall, accept ports 80 and 443 only from
+   [Cloudflare's address ranges](https://www.cloudflare.com/ips/). Otherwise
+   anyone who finds the host's IP address goes around Access.
+
+Access is a second lock: you still sign in with `DAEMON_ADMIN_TOKEN`.
 
 ## What the agent can access
 
