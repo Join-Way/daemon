@@ -18,9 +18,8 @@
 /agent/internal/keys/           @join-way/maintainers
 /agent/internal/atomicfile/     @join-way/maintainers
 
-# Schema changes and the adoption of Python-era databases.
+# Schema changes.
 /server/internal/db/migrations/ @join-way/maintainers
-/server/internal/db/adopt.go    @join-way/maintainers
 
 # systemd unit, install script, container image.
 /deploy/                        @join-way/maintainers
