@@ -128,3 +128,24 @@
     @apply font-sans;
   }
 }
+
+/* Metric charts: one series per chart, so one hue; stepped separately for dark. */
+.metric-chart {
+  --series-1: #257de0;
+}
+.dark .metric-chart {
+  --series-1: #338ced;
+}
+.metric-line {
+  stroke: var(--series-1);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.metric-band {
+  fill: var(--series-1);
+  opacity: 0.15;
+}
+.metric-dot {
+  fill: var(--series-1);
+}
