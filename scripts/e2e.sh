@@ -2,8 +2,7 @@
 # End-to-end check: the daemon-server binary + PostgreSQL + `daemon-agent -once`.
 # The agent must show up in GET /api/v1/agents as online, with its inventory.
 #
-# Needs: a reachable PostgreSQL in DAEMON_DATABASE_URL, Go, curl and python3
-# (for JSON assertions only; set PYTHON to override).
+# Needs: a reachable PostgreSQL in DAEMON_DATABASE_URL, Go, curl and awk.
 #   DAEMON_DATABASE_URL=postgresql://daemon:daemon@localhost:5432/daemon_e2e scripts/e2e.sh
 set -euo pipefail
 
@@ -12,7 +11,6 @@ port="${E2E_PORT:-8765}"
 server="http://127.0.0.1:${port}"
 work="$(mktemp -d)"
 server_pid=""
-py="${PYTHON:-python3}"
 exe=""
 if [[ "$(go env GOOS)" == "windows" ]]; then exe=".exe"; fi
 
@@ -51,22 +49,28 @@ DAEMON_ENROLL_TOKEN="" "$work/daemon-agent$exe" -once \
   -state "$work/state.json" -operator-keys "$work/operator-keys.json"
 
 echo "--- agent is listed"
-agent_id="$("$py" -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_id"])' "$work/state.json")"
+agent_id="$(sed -n 's/.*"agent_id": *"\([^"]*\)".*/\1/p' "$work/state.json")"
+[[ -n "$agent_id" ]] || { echo "no agent_id in state.json"; exit 1; }
 curl -fsS -H "Authorization: Bearer $DAEMON_ADMIN_TOKEN" "$server/api/v1/agents" >"$work/agents.json"
-"$py" - "$work/agents.json" "$agent_id" <<'PY'
-import json, os, sys
-agents = json.load(open(sys.argv[1]))["agents"]
-match = [a for a in agents if a["id"] == sys.argv[2]]
-assert match, f"agent {sys.argv[2]} not in {[a['id'] for a in agents]}"
-a = match[0]
-assert a["status"] == "online", a
-assert a["last_metrics"] is not None, a
-assert a["capabilities"].get("helper") is False, a
-if os.environ.get("E2E_EXPECT_PACKAGES") == "1":
-    assert (a["package_count"] or 0) > 0, f"no package inventory: {a}"
-print(f"OK: {a['hostname']} online, os={a['os']!r}, packages={a['package_count']}, "
-      f"caps={a['capabilities']}")
-PY
+# The server writes compact JSON (Go encoding/json). Pick this agent's object
+# out of {"agents":[{…},{…}]} by brace depth, then check its fields as text.
+agent="$(awk -v want="\"id\":\"$agent_id\"" '{
+  for (i = 1; i <= length($0); i++) {
+    c = substr($0, i, 1)
+    if (c == "{" && ++depth == 2) obj = ""
+    if (depth >= 2) obj = obj c
+    if (c == "}") { if (depth == 2 && index(obj, want)) print obj; depth-- }
+  }
+}' "$work/agents.json")"
+fail() { echo "FAIL: $1"; echo "agents: $(cat "$work/agents.json")"; exit 1; }
+[[ -n "$agent" ]] || fail "agent $agent_id is not listed"
+[[ "$agent" == *'"status":"online"'* ]] || fail "agent is not online"
+[[ "$agent" == *'"last_metrics":{'* ]] || fail "no last_metrics"
+[[ "$agent" == *'"helper":false'* ]] || fail "capabilities lack helper=false"
+if [[ "${E2E_EXPECT_PACKAGES:-}" == "1" ]]; then
+  [[ "$agent" =~ \"package_count\":[1-9] ]] || fail "no package inventory"
+fi
+echo "OK: $agent"
 
 echo "--- wrong admin token is refused"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${DAEMON_ADMIN_TOKEN}-wrong" "$server/api/v1/agents")"
