@@ -105,7 +105,7 @@ export function MetricChart({
           {hover
             ? `${timeFmt.format(hover.t)} · avg ${format(hover.avg)}${hover.samples > 1 ? ` · max ${format(hover.max)}` : ""}`
             : latest
-              ? `now ${format(latest.avg)} · scale to ${format(top)}`
+              ? `latest ${format(latest.avg)} · axis 0–${format(top)}`
               : "no data in this range"}
         </span>
       </figcaption>
@@ -197,7 +197,9 @@ export function MetricChart({
         </svg>
         {reference && reference.value <= top && (
           <span
-            className="text-muted-foreground bg-card absolute right-0 -translate-y-full px-1 text-[10px]"
+            className={`text-muted-foreground bg-card absolute right-0 px-1 text-[10px] ${
+              y(reference.value) / H < 0.2 ? "" : "-translate-y-full"
+            }`}
             style={{ top: `${(y(reference.value) / H) * 100}%` }}
           >
             {reference.label}
