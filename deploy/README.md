@@ -130,6 +130,47 @@ systemd stops restarting it. To re-enroll, remove
 `/var/lib/daemon-agent/state.json` and run the installer again with an
 enrollment token.
 
+## 4. Telegram alerts
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`
+   and copy the bot token.
+2. Add the bot to your team chat (or open a private chat with it) and send
+   `/start` there.
+3. Read the chat id. This keeps the token out of your shell history:
+
+   ```sh
+   read -rs TG_TOKEN
+   curl -s "https://api.telegram.org/bot$TG_TOKEN/getUpdates"
+   unset TG_TOKEN
+   ```
+
+   Take `"chat":{"id":…}` from the answer. Group ids are negative.
+4. Set both values in `deploy/.env` and recreate the server:
+
+   ```sh
+   DAEMON_TELEGRAM_BOT_TOKEN=…
+   DAEMON_TELEGRAM_CHAT_ID=…
+   DAEMON_ALERT_LANGUAGE=ru    # or en
+   ```
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml up -d
+   ```
+
+You get a message when a problem opens and when it is resolved:
+
+| Problem | When |
+|---|---|
+| Server offline | no heartbeat for `DAEMON_OFFLINE_AFTER_SECONDS` (90) |
+| Site down | `DAEMON_CHECK_FAILURES_TO_DOWN` (2) failed checks in a row |
+| TLS certificate expiring | `DAEMON_CERT_WARN_DAYS` (14) or fewer left |
+| Domain expiring | `DAEMON_DOMAIN_WARN_DAYS` (30) or fewer left |
+
+Add your site on the **Sites** tab. To test delivery, stop the agent on a host
+(`sudo systemctl stop daemon-agent`), wait about two minutes, then start it
+again. Alerts that opened before Telegram was configured are not sent later. If
+nothing arrives, look at `docker compose -f deploy/docker-compose.yml logs server`.
+
 ## What the agent can access
 
 See [docs/threat-model.md](../docs/threat-model.md).
