@@ -17,7 +17,7 @@ import (
 const AgentTokenPrefix = "dmn_agt_" //nolint:gosec // public prefix, not a credential
 
 // NewAgentToken returns a fresh agent token: the prefix plus 32 random bytes,
-// base64url without padding (the same format the Python server issued).
+// base64url without padding.
 func NewAgentToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
