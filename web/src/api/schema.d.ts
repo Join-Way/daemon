@@ -4,34 +4,17 @@
  */
 
 export interface paths {
-    "/api/v1/agents": {
+    "/healthz": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Agents */
-        get: operations["list_agents_api_v1_agents_get"];
+        /** Liveness and database reachability. */
+        get: operations["healthz"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agents/heartbeat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Heartbeat */
-        post: operations["heartbeat_api_v1_agents_heartbeat_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -47,8 +30,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register */
-        post: operations["register_api_v1_agents_register_post"];
+        /** Enroll a host. Returns its identity once. */
+        post: operations["registerAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Host info, metrics and (when due) the package inventory. */
+        post: operations["heartbeat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -62,8 +62,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tasks */
-        get: operations["tasks_api_v1_agents_tasks_get"];
+        /** Pending tasks for this agent. Always empty for now. */
+        get: operations["getTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every enrolled host with status and latest metrics. */
+        get: operations["listAgents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -82,28 +99,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * Delete Agent
-         * @description Forget an agent (for example after re-enrolling a host). Its token stops working.
-         */
-        delete: operations["delete_agent_api_v1_agents__agent_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/alerts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Alerts */
-        get: operations["list_alerts_api_v1_alerts_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
+        /** Forget an agent. Its token stops working; its alerts are dropped silently. */
+        delete: operations["deleteAgent"];
         options?: never;
         head?: never;
         patch?: never;
@@ -116,11 +113,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Checks */
-        get: operations["list_checks_api_v1_checks_get"];
+        /** Agentless site checks with their latest results. */
+        get: operations["listChecks"];
         put?: never;
-        /** Create Check */
-        post: operations["create_check_api_v1_checks_post"];
+        /** Start checking a URL. */
+        post: operations["createCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -137,22 +134,22 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Check */
-        delete: operations["delete_check_api_v1_checks__check_id__delete"];
+        /** Stop checking a URL. Its alerts are dropped silently. */
+        delete: operations["deleteCheck"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/healthz": {
+    "/api/v1/alerts": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Healthz */
-        get: operations["healthz_healthz_get"];
+        /** Alerts, newest first (at most 200). */
+        get: operations["listAlerts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -165,308 +162,224 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AgentList */
-        AgentList: {
-            /** Agents */
-            agents: components["schemas"]["AgentSummary"][];
-            /** Offline After Seconds */
-            offline_after_seconds: number;
+        Error: {
+            /** @description Human-readable reason. */
+            detail: string;
         };
-        /** AgentSummary */
-        AgentSummary: {
-            /** Agent Version */
-            agent_version: string;
-            /** Arch */
-            arch: string;
-            /** Capabilities */
-            capabilities: {
-                [key: string]: boolean | number | string;
-            };
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Hostname */
-            hostname: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Kernel */
-            kernel: string;
-            last_metrics: components["schemas"]["LastMetrics"] | null;
-            /** Last Seen At */
-            last_seen_at: string | null;
-            /** Os */
-            os: string;
-            /** Package Count */
-            package_count: number | null;
-            /** Packages Updated At */
-            packages_updated_at: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "online" | "offline";
+        Health: {
+            /** @enum {string} */
+            status: "ok" | "unavailable";
         };
-        /** AlertList */
-        AlertList: {
-            /** Alerts */
-            alerts: components["schemas"]["AlertOut"][];
-            /** Telegram Enabled */
-            telegram_enabled: boolean;
-        };
-        /** AlertOut */
-        AlertOut: {
-            /** Details */
-            details: {
-                [key: string]: unknown;
-            };
-            /** Id */
-            id: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring";
-            /**
-             * Opened At
-             * Format: date-time
-             */
-            opened_at: string;
-            /** Resolved At */
-            resolved_at: string | null;
-            /**
-             * Severity
-             * @enum {string}
-             */
-            severity: "warning" | "critical";
-            /** Subject */
-            subject: string;
-        };
-        /** CheckCreate */
-        CheckCreate: {
-            /**
-             * Interval Seconds
-             * @default 60
-             */
-            interval_seconds: number;
-            /** Name */
-            name: string;
-            /**
-             * Url
-             * Format: uri
-             */
-            url: string;
-        };
-        /** CheckList */
-        CheckList: {
-            /** Checks */
-            checks: components["schemas"]["CheckOut"][];
-        };
-        /** CheckOut */
-        CheckOut: {
-            /** Cert Error */
-            cert_error: string | null;
-            /** Cert Expires At */
-            cert_expires_at: string | null;
-            /** Consecutive Failures */
-            consecutive_failures: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Domain */
-            domain: string | null;
-            /** Domain Error */
-            domain_error: string | null;
-            /** Domain Expires At */
-            domain_expires_at: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Interval Seconds */
-            interval_seconds: number;
-            /** Last Checked At */
-            last_checked_at: string | null;
-            /** Last Error */
-            last_error: string | null;
-            /** Last Http Status */
-            last_http_status: number | null;
-            /** Last Latency Ms */
-            last_latency_ms: number | null;
-            /** Name */
-            name: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "up" | "down";
-            /**
-             * Uptime 24H
-             * @description Share of successful probes in the last 24 h, 0-100.
-             */
-            uptime_24h?: number | null;
-            /** Url */
-            url: string;
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
-        /** HeartbeatRequest */
-        HeartbeatRequest: {
-            /** Capabilities */
-            capabilities?: {
-                [key: string]: boolean | number | string;
-            };
-            host: components["schemas"]["HostInfo"];
-            metrics: components["schemas"]["Metrics"];
-            /** Packages */
-            packages?: components["schemas"]["Package"][] | null;
-        };
-        /** HostInfo */
         HostInfo: {
-            /** Agent Version */
-            agent_version: string;
-            /** Arch */
-            arch: string;
-            /** Hostname */
             hostname: string;
-            /** Kernel */
-            kernel: string;
-            /** Os */
             os: string;
-        };
-        /**
-         * LastMetrics
-         * @description Metrics as stored on the agent row. Read back from JSON written by older
-         *     server versions, so unknown keys are ignored rather than rejected.
-         */
-        LastMetrics: {
-            /** Cpu Count */
-            cpu_count: number;
-            /** Disk Free Bytes */
-            disk_free_bytes: number;
-            /** Disk Total Bytes */
-            disk_total_bytes: number;
-            /** Load1 */
-            load1: number;
-            /** Mem Available Bytes */
-            mem_available_bytes: number;
-            /** Mem Total Bytes */
-            mem_total_bytes: number;
-            /**
-             * Received At
-             * Format: date-time
-             */
-            received_at: string;
-            /** Uptime Seconds */
-            uptime_seconds: number;
-        };
-        /**
-         * Metrics
-         * @description Point-in-time host metrics. A missing source is reported as zero, not omitted.
-         */
-        Metrics: {
-            /** Cpu Count */
-            cpu_count: number;
-            /** Disk Free Bytes */
-            disk_free_bytes: number;
-            /** Disk Total Bytes */
-            disk_total_bytes: number;
-            /** Load1 */
-            load1: number;
-            /** Mem Available Bytes */
-            mem_available_bytes: number;
-            /** Mem Total Bytes */
-            mem_total_bytes: number;
-            /** Uptime Seconds */
-            uptime_seconds: number;
-        };
-        /** Package */
-        Package: {
-            /**
-             * Arch
-             * @default
-             */
+            kernel: string;
             arch: string;
-            /** Name */
-            name: string;
-            /** Version */
-            version: string;
+            agent_version: string;
         };
-        /** RegisterRequest */
+        Metrics: {
+            /** Format: int64 */
+            uptime_seconds: number;
+            /** Format: double */
+            load1: number;
+            /** Format: int32 */
+            cpu_count: number;
+            /** Format: int64 */
+            mem_total_bytes: number;
+            /** Format: int64 */
+            mem_available_bytes: number;
+            /** Format: int64 */
+            disk_total_bytes: number;
+            /** Format: int64 */
+            disk_free_bytes: number;
+        };
+        Package: {
+            name: string;
+            version: string;
+            /** @default  */
+            arch: string;
+        };
+        /**
+         * @description What the agent can actually see on its host, detected at runtime, for
+         *     example {"auth_logs": "journald", "port_owners": false}. Keys are at most
+         *     64 characters.
+         */
+        Capabilities: {
+            [key: string]: boolean | number | string;
+        };
         RegisterRequest: {
-            /** Enroll Token */
             enroll_token: string;
             host: components["schemas"]["HostInfo"];
         };
-        /** RegisterResponse */
         RegisterResponse: {
-            /**
-             * Agent Id
-             * Format: uuid
-             */
+            /** Format: uuid */
             agent_id: string;
-            /**
-             * Agent Token
-             * @description Shown once. The server stores only its hash.
-             */
+            /** @description Shown once. The server stores only its sha256 hash. */
             agent_token: string;
         };
+        HeartbeatRequest: {
+            host: components["schemas"]["HostInfo"];
+            metrics: components["schemas"]["Metrics"];
+            capabilities?: components["schemas"]["Capabilities"];
+            /**
+             * @description Full inventory. Sent on the first heartbeat, then every inventory
+             *     interval; omitted otherwise. null is accepted and means the same
+             *     as omitted.
+             */
+            packages?: components["schemas"]["Package"][] | null;
+        };
         /**
-         * Task
-         * @description A unit of work for the agent.
-         *
-         *     Mutating kinds carry an operator-signed envelope (ADR-0001). The server relays
-         *     `envelope_b64`, `key_id` and `sig_b64` untouched and never produces them itself.
+         * @description A unit of work for the agent. Mutating kinds carry an operator-signed
+         *     envelope (ADR-0001); the server relays envelope_b64, key_id and sig_b64
+         *     untouched and never produces them itself.
          */
         Task: {
-            /** Envelope B64 */
-            envelope_b64?: string | null;
-            /** Key Id */
-            key_id?: string | null;
-            /** Kind */
+            /** Format: uuid */
+            task_id: string;
             kind: string;
-            /** Payload */
             payload?: {
                 [key: string]: unknown;
             } | null;
-            /** Sig B64 */
+            envelope_b64?: string | null;
+            key_id?: string | null;
             sig_b64?: string | null;
-            /**
-             * Task Id
-             * Format: uuid
-             */
-            task_id: string;
         };
-        /** TasksResponse */
         TasksResponse: {
-            /** Tasks */
             tasks: components["schemas"]["Task"][];
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Context */
-            ctx?: Record<string, never>;
-            /** Input */
-            input?: unknown;
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
+        /** @description The metrics of the latest heartbeat, as stored on the agent row. */
+        LastMetrics: {
+            /** Format: int64 */
+            uptime_seconds: number;
+            /** Format: double */
+            load1: number;
+            /** Format: int32 */
+            cpu_count: number;
+            /** Format: int64 */
+            mem_total_bytes: number;
+            /** Format: int64 */
+            mem_available_bytes: number;
+            /** Format: int64 */
+            disk_total_bytes: number;
+            /** Format: int64 */
+            disk_free_bytes: number;
+            /** Format: date-time */
+            received_at: string;
+        };
+        AgentSummary: {
+            /** Format: uuid */
+            id: string;
+            hostname: string;
+            os: string;
+            kernel: string;
+            arch: string;
+            agent_version: string;
+            /** @enum {string} */
+            status: "online" | "offline";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            last_metrics: components["schemas"]["LastMetrics"] | null;
+            capabilities: components["schemas"]["Capabilities"];
+            package_count: number | null;
+            /** Format: date-time */
+            packages_updated_at: string | null;
+        };
+        AgentList: {
+            agents: components["schemas"]["AgentSummary"][];
+            offline_after_seconds: number;
+        };
+        CheckCreate: {
+            name: string;
+            /** @description An http or https URL. */
+            url: string;
+            /** @default 60 */
+            interval_seconds: number;
+        };
+        CheckOut: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            url: string;
+            interval_seconds: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            status: "pending" | "up" | "down";
+            consecutive_failures: number;
+            /** Format: date-time */
+            last_checked_at: string | null;
+            last_http_status: number | null;
+            last_latency_ms: number | null;
+            last_error: string | null;
+            /** Format: date-time */
+            cert_expires_at: string | null;
+            cert_error: string | null;
+            domain: string | null;
+            /** Format: date-time */
+            domain_expires_at: string | null;
+            domain_error: string | null;
+            /**
+             * Format: double
+             * @description Share of successful probes in the last 24 h, 0-100.
+             */
+            uptime_24h: number | null;
+        };
+        CheckList: {
+            checks: components["schemas"]["CheckOut"][];
+        };
+        AlertOut: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring";
+            /** @enum {string} */
+            severity: "warning" | "critical";
+            subject: string;
+            details: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+        };
+        AlertList: {
+            alerts: components["schemas"]["AlertOut"][];
+            telegram_enabled: boolean;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Missing or wrong token. */
+        Unauthorized: {
+            headers: {
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No such object. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request does not match this contract. */
+        Invalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -474,7 +387,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_agents_api_v1_agents_get: {
+    healthz: {
         parameters: {
             query?: never;
             header?: never;
@@ -483,49 +396,27 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Server and database are up. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentList"];
+                    "application/json": components["schemas"]["Health"];
                 };
             };
-        };
-    };
-    heartbeat_api_v1_agents_heartbeat_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HeartbeatRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
+            /** @description The database is unreachable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
     };
-    register_api_v1_agents_register_post: {
+    registerAgent: {
         parameters: {
             query?: never;
             header?: never;
@@ -538,7 +429,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Enrolled. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -547,18 +438,35 @@ export interface operations {
                     "application/json": components["schemas"]["RegisterResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    heartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeartbeatRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
         };
     };
-    tasks_api_v1_agents_tasks_get: {
+    getTasks: {
         parameters: {
             query?: never;
             header?: never;
@@ -567,7 +475,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Tasks to run. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -576,9 +484,31 @@ export interface operations {
                     "application/json": components["schemas"]["TasksResponse"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
-    delete_agent_api_v1_agents__agent_id__delete: {
+    listAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agents, ordered by hostname. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteAgent: {
         parameters: {
             query?: never;
             header?: never;
@@ -589,56 +519,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Deleted. */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
         };
     };
-    list_alerts_api_v1_alerts_get: {
-        parameters: {
-            query?: {
-                open_only?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AlertList"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_checks_api_v1_checks_get: {
+    listChecks: {
         parameters: {
             query?: never;
             header?: never;
@@ -647,7 +540,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Checks, ordered by name. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -656,9 +549,10 @@ export interface operations {
                     "application/json": components["schemas"]["CheckList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
-    create_check_api_v1_checks_post: {
+    createCheck: {
         parameters: {
             query?: never;
             header?: never;
@@ -671,7 +565,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description Created; the first probe runs within seconds. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -680,18 +574,11 @@ export interface operations {
                     "application/json": components["schemas"]["CheckOut"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
         };
     };
-    delete_check_api_v1_checks__check_id__delete: {
+    deleteCheck: {
         parameters: {
             query?: never;
             header?: never;
@@ -702,44 +589,40 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Deleted. */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
         };
     };
-    healthz_healthz_get: {
+    listAlerts: {
         parameters: {
-            query?: never;
+            query?: {
+                open_only?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Alerts. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["AlertList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
         };
     };
 }

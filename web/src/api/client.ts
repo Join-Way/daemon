@@ -49,9 +49,9 @@ async function request<T>(
   if (!resp.ok) {
     let message = `${method} ${path} failed: ${resp.status}`;
     try {
-      const data = (await resp.json()) as { detail?: unknown };
-      if (typeof data.detail === "string") message = data.detail;
-      else if (Array.isArray(data.detail) && data.detail[0]?.msg) message = data.detail[0].msg;
+      // Every error response is Schemas["Error"]; stay defensive about proxies.
+      const data = (await resp.json()) as Partial<Schemas["Error"]>;
+      if (typeof data.detail === "string" && data.detail) message = data.detail;
     } catch {
       // keep the generic message
     }
