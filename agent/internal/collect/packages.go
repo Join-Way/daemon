@@ -136,6 +136,19 @@ func (e *ExitError) Error() string {
 	return fmt.Sprintf("%s: exit status %d: %s", e.Name, e.Code, e.Stderr)
 }
 
+// exitCode is 0 for nil, the code of an *ExitError, and -1 for any other
+// error (the command could not run).
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var e *ExitError
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return -1
+}
+
 // maxStderr bounds the stderr kept in an error message.
 const maxStderr = 300
 
