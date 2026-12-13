@@ -1,6 +1,6 @@
 # ADR-0001: Core architecture, trust model and data retention
 
-- Status: accepted
+- Status: accepted; section 2 amended by [ADR-0003](0003-go-server.md)
 - Date: 2026-12-12
 
 ## Context
@@ -26,21 +26,27 @@ The platform never stores SSH keys and never connects to a host.
 Every later module (Дежурный, RestoreRunner) adds task kinds to the same agent
 loop (`GET /api/v1/agents/tasks`), so there is never a second install.
 
-### 2. Two containers: FastAPI server + PostgreSQL
+### 2. One server binary + PostgreSQL, everything in Go
 
-- The server is FastAPI (async SQLAlchemy 2, asyncpg, Alembic).
-- The task queue is PostgreSQL (`SELECT … FOR UPDATE SKIP LOCKED`, or
-  procrastinate). There is no Redis and no Celery.
-- The web UI is a React + Vite SPA, built to static files and served by
-  FastAPI. There is no Node server at runtime.
-- The HTTP contract is the OpenAPI document FastAPI generates, committed as
-  `api/openapi.json`. CI fails if it is stale.
+(Originally FastAPI; replaced by Go in [ADR-0003](0003-go-server.md).)
+
+- `daemon-server` is one static Go binary: stdlib `net/http`, pgx/v5 and
+  sqlc for the database, goose for migrations (embedded, run on startup).
+- The job queue is PostgreSQL, through River. There is no Redis and no
+  separate worker.
+- The web UI is a React + Vite SPA, built to static files and embedded in the
+  server binary with `go:embed`. There is no Node server at runtime.
+- The HTTP contract is spec-first: `api/openapi.yaml` is written by hand.
+  oapi-codegen generates the shared wire types (`protocol/`) and the server
+  interface, openapi-typescript generates the web types. CI fails if
+  anything generated is stale.
 
 Adding a service needs a new ADR.
 
 ### 3. Licenses
 
-- `agent/`: Apache-2.0, so it can be embedded and audited without friction.
+- `agent/` and `protocol/`: Apache-2.0, so the agent can be embedded and
+  audited without friction (it imports `protocol`).
 - `server/`, `web/`: AGPL-3.0, so hosted forks share their changes.
 - Outside contributions require a CLA.
 
@@ -121,7 +127,7 @@ Envelope (implemented with the first mutating task kind, fixed now):
 
 ## Consequences
 
-- Self-host is `docker compose up` with two containers.
+- Self-host is one binary plus PostgreSQL (`docker compose up` runs both).
 - A breached control plane can read monitoring data and stop monitoring. It
   cannot run code on hosts that have pinned keys, and it cannot add keys.
 - Operators must manage a signing key. Losing it costs a manual re-pin on
