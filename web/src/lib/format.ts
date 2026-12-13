@@ -52,3 +52,17 @@ export function loadLevel(load1: number, cpus: number): Level {
   if (perCpu >= 1) return "warn";
   return "ok";
 }
+
+/** Whole days from now until `iso` (negative when past), or null. */
+export function daysUntil(iso: string | null | undefined, now: number = Date.now()): number | null {
+  if (!iso) return null;
+  return Math.floor((new Date(iso).getTime() - now) / 86_400_000);
+}
+
+/** Expiry level: past or ≤ critDays is critical, ≤ warnDays is a warning. */
+export function expiryLevel(days: number | null, warnDays: number, critDays: number): Level {
+  if (days === null) return "ok";
+  if (days <= critDays) return "crit";
+  if (days <= warnDays) return "warn";
+  return "ok";
+}
