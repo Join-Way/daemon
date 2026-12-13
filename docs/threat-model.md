@@ -93,6 +93,29 @@ Hourly: the package list (name, version, architecture).
 The agent never sends file contents, environment variables, process command
 lines or raw log lines.
 
+## The control plane's surface
+
+`daemon-server` is one static binary in a distroless image (no shell, uid
+65532, read-only root filesystem and no capabilities in the compose file).
+
+| Endpoint | Auth | Exposes |
+|---|---|---|
+| `GET /healthz` | none | `{"status": "ok"}` or 503 when the database is down |
+| `GET /openapi.yaml` | none | the API contract; no secrets, the same file as in the public repo |
+| `GET /docs/` | none | Swagger UI, served from the binary (no CDN); `DAEMON_API_DOCS=false` turns it off. Tokens typed into "Authorize" stay in the page's memory. |
+| `POST /api/v1/agents/register` | enrollment token in the body | creates an agent |
+| `/api/v1/agents/heartbeat`, `/tasks` | agent token | that agent only |
+| every other `/api/v1/*` | admin token | everything |
+| `/` and other paths | none | the static SPA; data needs the admin token |
+
+Every API request passes one gate before any handler. The gate reads the
+operation's `security` from the embedded spec, so an operation without it is
+public, and a test fails if the public set is anything but `healthz` and
+`registerAgent`. Tokens are checked before the body is read; bodies are
+capped (64 KiB, 16 MiB for heartbeats with a package list) and validated
+against the spec. Agent tokens are compared by sha256 hash plus a
+constant-time compare; only the hash is stored.
+
 ## Compromise scenarios
 
 | Attacker controls | Gains | Cannot |
@@ -118,9 +141,9 @@ These are deliberate shortcuts in Milestone 1. Each one has a planned fix.
   addresses reachable from the server (server-side request forgery by design).
   Only the admin can add checks; responses are not stored, only status code,
   latency and errors. Revisit before adding multi-user access.
-- **The Telegram bot token** is stored only in the server environment. httpx
-  request logging is lowered to WARNING because the Bot API URL contains the
-  token, and delivery errors are stored with the token redacted.
+- **The Telegram bot token** is stored only in the server environment. The
+  Bot API URL contains the token, so the server never logs request URLs, and
+  every delivery error is stored and logged with the token redacted.
 - **An agent token never expires.** Re-enrolling (removing `state.json` and
   running `daemon-agent -once` with an enrollment token) creates a new
   identity, and the old row has to be removed by hand for now.
