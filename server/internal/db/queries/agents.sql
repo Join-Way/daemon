@@ -40,3 +40,6 @@ ORDER BY hostname, id;
 
 -- name: DeleteAgent :execrows
 DELETE FROM agents WHERE id = $1;
+
+-- name: AgentExists :one
+SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1);

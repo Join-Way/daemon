@@ -68,3 +68,16 @@ SELECT bucket FROM metrics_1h ORDER BY bucket DESC LIMIT 1;
 -- name: OldestHeartbeat :one
 -- Where the first rollup starts (no rows when there are no heartbeats).
 SELECT received_at FROM heartbeats ORDER BY received_at LIMIT 1;
+
+-- name: ListHeartbeatsSince :many
+-- Raw points of one agent for the chart API, oldest first.
+SELECT received_at, load1, mem_total_bytes, mem_available_bytes, disk_total_bytes, disk_free_bytes
+FROM heartbeats
+WHERE agent_id = $1 AND received_at >= @since
+ORDER BY received_at;
+
+-- name: ListMetrics5mSince :many
+SELECT * FROM metrics_5m WHERE agent_id = $1 AND bucket >= @since ORDER BY bucket;
+
+-- name: ListMetrics1hSince :many
+SELECT * FROM metrics_1h WHERE agent_id = $1 AND bucket >= @since ORDER BY bucket;
