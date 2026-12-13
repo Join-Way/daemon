@@ -1,0 +1,39 @@
+name: e2e
+
+# The most valuable test: real server + PostgreSQL + `daemon-agent -once`.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: daemon
+          POSTGRES_PASSWORD: daemon
+          POSTGRES_DB: daemon_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U daemon"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DAEMON_DATABASE_URL: postgresql://daemon:daemon@localhost:5432/daemon_e2e
+      E2E_EXPECT_PACKAGES: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.mod
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+      - run: scripts/e2e.sh
