@@ -1,0 +1,12 @@
+% TCI Whois Service. Terms of use:
+% https://tcinet.ru/documents/whois_ru_rf.pdf (in Russian)
+
+domain:        EXAMPLE.RU
+nserver:       ns1.example.ru.
+state:         REGISTERED, DELEGATED, VERIFIED
+org:           EXAMPLE, LLC.
+registrar:     RU-CENTER-RU
+created:       1997-09-23T09:45:07Z
+paid-till:     2027-09-30T21:00:00Z
+free-date:     2027-11-01
+source:        TCI

@@ -1,0 +1,33 @@
+# sqlc turns queries/*.sql into typed Go. Run via `make generate` (sqlc runs in
+# Docker, so no cgo toolchain is needed). Generated files: *.sql.go, db.go, models.go.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: queries
+    gen:
+      go:
+        package: db
+        out: .
+        sql_package: pgx/v5
+        emit_json_tags: false
+        # Nullable columns become pointers (*string, *time.Time) instead of
+        # pgtype wrappers: they map one-to-one onto the protocol types.
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

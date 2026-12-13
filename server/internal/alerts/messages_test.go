@@ -1,0 +1,74 @@
+package alerts
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestBackoffIsCapped(t *testing.T) {
+	want := []time.Duration{30 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute}
+	for attempts, w := range want {
+		if got := Backoff(attempts); got != w {
+			t.Errorf("Backoff(%d) = %v, want %v", attempts, got, w)
+		}
+	}
+	if Backoff(10) != MaxBackoff || Backoff(1000) != MaxBackoff {
+		t.Error("backoff not capped at an hour")
+	}
+}
+
+func TestMessagesEscapeHTMLAndSupportLanguages(t *testing.T) {
+	opened := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	down := Message{
+		Kind: KindSiteDown, Severity: SeverityCritical, Subject: "<shop & co>",
+		Details:  []byte(`{"url": "https://shop.example/?a=1&b=<2>", "error": "HTTP 503"}`),
+		OpenedAt: opened,
+	}
+	en := Render(down, EventOpened, "en")
+	for _, want := range []string{"🔴 <b>Site down</b>: &lt;shop &amp; co&gt;", "https://shop.example/?a=1&amp;b=&lt;2&gt;", "Error: HTTP 503"} {
+		if !strings.Contains(en, want) {
+			t.Errorf("en message lacks %q:\n%s", want, en)
+		}
+	}
+	if !strings.Contains(Render(down, EventOpened, "ru"), "Сайт недоступен") {
+		t.Error("ru title missing")
+	}
+	if !strings.Contains(Render(down, EventOpened, "de"), "Site down") {
+		t.Error("unknown language must fall back to English")
+	}
+
+	resolvedAt := opened.Add(3 * time.Hour)
+	down.ResolvedAt = &resolvedAt
+	if got := Render(down, EventResolved, "ru"); !strings.Contains(got, "✅ <b>Сайт снова доступен</b>") || !strings.Contains(got, "Длилось: 3 ч") {
+		t.Errorf("resolved ru:\n%s", got)
+	}
+
+	cert := Message{
+		Kind: KindCertExpiring, Severity: SeverityWarning, Subject: "shop",
+		Details: []byte(`{"url": "https://shop.example/", "expires_at": "2026-12-20T00:00:00Z", "days_left": 6}`),
+	}
+	got := Render(cert, EventOpened, "en")
+	if !strings.Contains(got, "🟠 <b>TLS certificate expires in 6 days</b>") || !strings.Contains(got, "Expires: 2026-12-20 00:00 UTC") {
+		t.Errorf("cert:\n%s", got)
+	}
+
+	offline := Message{Kind: KindAgentOffline, Severity: SeverityCritical, Subject: "web-1",
+		Details: []byte(`{"last_seen_at": "2026-12-13T09:58:30.5Z"}`)}
+	if got := Render(offline, EventOpened, "en"); !strings.Contains(got, "Last heartbeat: 2026-12-13 09:58 UTC") {
+		t.Errorf("offline:\n%s", got)
+	}
+}
+
+func TestRedact(t *testing.T) {
+	if got := Redact(`Post "https://api.telegram.org/bot123:SECRET/sendMessage": dial tcp`, "123:SECRET"); strings.Contains(got, "SECRET") {
+		t.Errorf("token leaked: %s", got)
+	}
+}
+
+func TestDaysLeftRoundsDown(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	if DaysLeft(now.Add(47*time.Hour), now) != 1 || DaysLeft(now.Add(-time.Hour), now) != -1 {
+		t.Error("DaysLeft must round down")
+	}
+}

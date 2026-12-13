@@ -1,0 +1,12 @@
+% IANA WHOIS server
+% for more information on IANA, visit http://www.iana.org
+
+domain:       RU
+
+organisation: Coordination Center for TLD RU
+address:      Moscow
+
+whois:        whois.tcinet.ru
+
+status:       ACTIVE
+remarks:      Registration information: http://www.cctld.ru/en

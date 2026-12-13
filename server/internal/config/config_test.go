@@ -1,0 +1,78 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func env(m map[string]string) func(string) (string, bool) {
+	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+}
+
+func base() map[string]string {
+	return map[string]string{
+		"DAEMON_DATABASE_URL": "postgresql+asyncpg://u:p@db:5432/daemon",
+		"DAEMON_ENROLL_TOKEN": "enroll-token-0123456789",
+		"DAEMON_ADMIN_TOKEN":  "admin-token-0123456789",
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	c, err := FromEnv(env(base()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DatabaseURL != "postgresql://u:p@db:5432/daemon" {
+		t.Errorf("asyncpg URL not normalized: %s", c.DatabaseURL)
+	}
+	if c.ListenAddr != ":8080" || c.OfflineAfter != 90*time.Second || !c.AutoMigrate || !c.APIDocs ||
+		c.AlertLanguage != "en" || c.RetentionRawDays != 7 || c.Retention5mDays != 90 || c.Retention1hDays != 730 ||
+		c.CheckFailuresToDown != 2 || c.TelegramEnabled() {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestReadsOverrides(t *testing.T) {
+	m := base()
+	m["DAEMON_OFFLINE_AFTER_SECONDS"] = "120"
+	m["DAEMON_AUTO_MIGRATE"] = "false"
+	m["DAEMON_API_DOCS"] = "false"
+	m["DAEMON_ALERT_LANGUAGE"] = "ru"
+	m["DAEMON_TELEGRAM_BOT_TOKEN"] = "1:x"
+	m["DAEMON_TELEGRAM_CHAT_ID"] = "-100"
+	c, err := FromEnv(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.OfflineAfter != 2*time.Minute || c.AutoMigrate || c.APIDocs || c.AlertLanguage != "ru" || !c.TelegramEnabled() {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestReportsEveryProblem(t *testing.T) {
+	m := base()
+	delete(m, "DAEMON_DATABASE_URL")
+	m["DAEMON_ENROLL_TOKEN"] = "short"
+	m["DAEMON_OFFLINE_AFTER_SECONDS"] = "-1"
+	m["DAEMON_ALERT_LANGUAGE"] = "de"
+	m["DAEMON_AUTO_MIGRATE"] = "maybe"
+	_, err := FromEnv(env(m))
+	if err == nil {
+		t.Fatal("accepted")
+	}
+	for _, want := range []string{"DAEMON_DATABASE_URL is required", "DAEMON_ENROLL_TOKEN must be at least 16",
+		"DAEMON_OFFLINE_AFTER_SECONDS", "DAEMON_ALERT_LANGUAGE", "DAEMON_AUTO_MIGRATE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
+	}
+}
+
+func TestAdminAndEnrollTokensMustDiffer(t *testing.T) {
+	m := base()
+	m["DAEMON_ADMIN_TOKEN"] = m["DAEMON_ENROLL_TOKEN"]
+	if _, err := FromEnv(env(m)); err == nil {
+		t.Fatal("the same token for enrollment and admin was accepted")
+	}
+}

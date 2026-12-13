@@ -1,0 +1,451 @@
+# The daemon API contract. This file is the source of truth: Go wire types
+# (protocol/), the server interface (server/internal/api) and the web types
+# (web/src/api/schema.d.ts) are generated from it. Edit this file, then run
+# `make generate`.
+openapi: 3.0.3
+info:
+  title: daemon
+  version: 0.1.0
+  description: |
+    API v1 of daemon-server. Agents call the /api/v1/agents/* endpoints with
+    their agent token; the dashboard calls the rest with the admin token.
+  license:
+    name: AGPL-3.0-only
+
+tags:
+  - name: agents
+  - name: checks
+  - name: alerts
+  - name: meta
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [meta]
+      summary: Liveness and database reachability.
+      responses:
+        "200":
+          description: Server and database are up.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/v1/agents/register:
+    post:
+      operationId: registerAgent
+      tags: [agents]
+      summary: Enroll a host. Returns its identity once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Enrolled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/heartbeat:
+    post:
+      operationId: heartbeat
+      tags: [agents]
+      summary: Host info, metrics and (when due) the package inventory.
+      security: [{ agentToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HeartbeatRequest" }
+      responses:
+        "204": { description: Recorded. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/tasks:
+    get:
+      operationId: getTasks
+      tags: [agents]
+      summary: Pending tasks for this agent. Always empty for now.
+      security: [{ agentToken: [] }]
+      responses:
+        "200":
+          description: Tasks to run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TasksResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/agents:
+    get:
+      operationId: listAgents
+      tags: [agents]
+      summary: Every enrolled host with status and latest metrics.
+      security: [{ adminToken: [] }]
+      responses:
+        "200":
+          description: Agents, ordered by hostname.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/agents/{agent_id}:
+    delete:
+      operationId: deleteAgent
+      tags: [agents]
+      summary: Forget an agent. Its token stops working; its alerts are dropped silently.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/checks:
+    get:
+      operationId: listChecks
+      tags: [checks]
+      summary: Agentless site checks with their latest results.
+      security: [{ adminToken: [] }]
+      responses:
+        "200":
+          description: Checks, ordered by name.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      operationId: createCheck
+      tags: [checks]
+      summary: Start checking a URL.
+      security: [{ adminToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckCreate" }
+      responses:
+        "201":
+          description: Created; the first probe runs within seconds.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/checks/{check_id}:
+    delete:
+      operationId: deleteCheck
+      tags: [checks]
+      summary: Stop checking a URL. Its alerts are dropped silently.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: check_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/alerts:
+    get:
+      operationId: listAlerts
+      tags: [alerts]
+      summary: Alerts, newest first (at most 200).
+      security: [{ adminToken: [] }]
+      parameters:
+        - name: open_only
+          in: query
+          required: false
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Alerts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+components:
+  securitySchemes:
+    agentToken:
+      type: http
+      scheme: bearer
+      description: The `dmn_agt_…` token returned once by registerAgent.
+    adminToken:
+      type: http
+      scheme: bearer
+      description: DAEMON_ADMIN_TOKEN.
+
+  responses:
+    Unauthorized:
+      description: Missing or wrong token.
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such object.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Invalid:
+      description: The request does not match this contract.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string, description: Human-readable reason. }
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+
+    # --- agents -----------------------------------------------------------------
+
+    HostInfo:
+      type: object
+      additionalProperties: false
+      required: [hostname, os, kernel, arch, agent_version]
+      properties:
+        hostname: { type: string, minLength: 1, maxLength: 253 }
+        os: { type: string, maxLength: 200 }
+        kernel: { type: string, maxLength: 200 }
+        arch: { type: string, maxLength: 32 }
+        agent_version: { type: string, maxLength: 64 }
+
+    Metrics:
+      type: object
+      additionalProperties: false
+      required:
+        [uptime_seconds, load1, cpu_count, mem_total_bytes, mem_available_bytes, disk_total_bytes, disk_free_bytes]
+      properties:
+        uptime_seconds: { type: integer, format: int64, minimum: 0 }
+        load1: { type: number, format: double, minimum: 0 }
+        cpu_count: { type: integer, format: int32, minimum: 0 }
+        mem_total_bytes: { type: integer, format: int64, minimum: 0 }
+        mem_available_bytes: { type: integer, format: int64, minimum: 0 }
+        disk_total_bytes: { type: integer, format: int64, minimum: 0 }
+        disk_free_bytes: { type: integer, format: int64, minimum: 0 }
+
+    Package:
+      type: object
+      additionalProperties: false
+      required: [name, version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 512 }
+        version: { type: string, maxLength: 256 }
+        arch: { type: string, maxLength: 32, default: "" }
+
+    Capabilities:
+      description: |
+        What the agent can actually see on its host, detected at runtime, for
+        example {"auth_logs": "journald", "port_owners": false}. Keys are at most
+        64 characters.
+      type: object
+      maxProperties: 64
+      additionalProperties:
+        anyOf:
+          - { type: boolean }
+          - { type: integer }
+          - { type: string, maxLength: 64 }
+      x-go-type: map[string]any
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [enroll_token, host]
+      properties:
+        enroll_token: { type: string, maxLength: 256 }
+        host: { $ref: "#/components/schemas/HostInfo" }
+
+    RegisterResponse:
+      type: object
+      required: [agent_id, agent_token]
+      properties:
+        agent_id: { type: string, format: uuid, x-go-type: string }
+        agent_token:
+          type: string
+          description: Shown once. The server stores only its sha256 hash.
+
+    HeartbeatRequest:
+      type: object
+      additionalProperties: false
+      required: [host, metrics]
+      properties:
+        host: { $ref: "#/components/schemas/HostInfo" }
+        metrics: { $ref: "#/components/schemas/Metrics" }
+        capabilities: { $ref: "#/components/schemas/Capabilities" }
+        packages:
+          description: |
+            Full inventory. Sent on the first heartbeat, then every inventory
+            interval; omitted otherwise. null is accepted and means the same
+            as omitted.
+          type: array
+          maxItems: 50000
+          nullable: true
+          x-omitempty: true
+          items: { $ref: "#/components/schemas/Package" }
+
+    Task:
+      description: |
+        A unit of work for the agent. Mutating kinds carry an operator-signed
+        envelope (ADR-0001); the server relays envelope_b64, key_id and sig_b64
+        untouched and never produces them itself.
+      type: object
+      required: [task_id, kind]
+      properties:
+        task_id: { type: string, format: uuid, x-go-type: string }
+        kind: { type: string }
+        payload: { type: object, nullable: true, additionalProperties: true }
+        envelope_b64: { type: string, nullable: true }
+        key_id: { type: string, nullable: true }
+        sig_b64: { type: string, nullable: true }
+
+    TasksResponse:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }
+
+    LastMetrics:
+      description: The metrics of the latest heartbeat, as stored on the agent row.
+      type: object
+      required:
+        [uptime_seconds, load1, cpu_count, mem_total_bytes, mem_available_bytes, disk_total_bytes, disk_free_bytes, received_at]
+      properties:
+        uptime_seconds: { type: integer, format: int64 }
+        load1: { type: number, format: double }
+        cpu_count: { type: integer, format: int32 }
+        mem_total_bytes: { type: integer, format: int64 }
+        mem_available_bytes: { type: integer, format: int64 }
+        disk_total_bytes: { type: integer, format: int64 }
+        disk_free_bytes: { type: integer, format: int64 }
+        received_at: { type: string, format: date-time }
+
+    AgentSummary:
+      type: object
+      required:
+        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at]
+      properties:
+        id: { type: string, format: uuid, x-go-type: string }
+        hostname: { type: string }
+        os: { type: string }
+        kernel: { type: string }
+        arch: { type: string }
+        agent_version: { type: string }
+        status: { type: string, enum: [online, offline] }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+        last_metrics:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/LastMetrics" }]
+        capabilities: { $ref: "#/components/schemas/Capabilities" }
+        package_count: { type: integer, nullable: true }
+        packages_updated_at: { type: string, format: date-time, nullable: true }
+
+    AgentList:
+      type: object
+      required: [agents, offline_after_seconds]
+      properties:
+        agents:
+          type: array
+          items: { $ref: "#/components/schemas/AgentSummary" }
+        offline_after_seconds: { type: integer }
+
+    # --- site checks ------------------------------------------------------------
+
+    CheckCreate:
+      type: object
+      additionalProperties: false
+      required: [name, url]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          pattern: "^[Hh][Tt][Tt][Pp][Ss]?://[^\\s/?#]+"
+          description: An http or https URL.
+        interval_seconds: { type: integer, minimum: 30, maximum: 3600, default: 60 }
+
+    CheckOut:
+      type: object
+      required:
+        [id, name, url, interval_seconds, created_at, status, consecutive_failures, last_checked_at, last_http_status, last_latency_ms, last_error, cert_expires_at, cert_error, domain, domain_expires_at, domain_error, uptime_24h]
+      properties:
+        id: { type: string, format: uuid, x-go-type: string }
+        name: { type: string }
+        url: { type: string }
+        interval_seconds: { type: integer }
+        created_at: { type: string, format: date-time }
+        status: { type: string, enum: [pending, up, down] }
+        consecutive_failures: { type: integer }
+        last_checked_at: { type: string, format: date-time, nullable: true }
+        last_http_status: { type: integer, nullable: true }
+        last_latency_ms: { type: integer, nullable: true }
+        last_error: { type: string, nullable: true }
+        cert_expires_at: { type: string, format: date-time, nullable: true }
+        cert_error: { type: string, nullable: true }
+        domain: { type: string, nullable: true }
+        domain_expires_at: { type: string, format: date-time, nullable: true }
+        domain_error: { type: string, nullable: true }
+        uptime_24h:
+          type: number
+          format: double
+          nullable: true
+          description: Share of successful probes in the last 24 h, 0-100.
+
+    CheckList:
+      type: object
+      required: [checks]
+      properties:
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/CheckOut" }
+
+    # --- alerts -----------------------------------------------------------------
+
+    AlertOut:
+      type: object
+      required: [id, kind, severity, subject, details, opened_at, resolved_at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [agent_offline, site_down, cert_expiring, domain_expiring] }
+        severity: { type: string, enum: [warning, critical] }
+        subject: { type: string }
+        details: { type: object, additionalProperties: true }
+        opened_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+
+    AlertList:
+      type: object
+      required: [alerts, telegram_enabled]
+      properties:
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/AlertOut" }
+        telegram_enabled: { type: boolean }
