@@ -16,6 +16,7 @@ import {
 } from "@/lib/format";
 import { levelClass } from "./levels";
 import { MetricsCard } from "./MetricsCard";
+import { PackagesCard } from "./PackagesCard";
 
 const REFRESH_MS = 10_000;
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
@@ -71,6 +72,24 @@ function Tiles({ agent }: { agent: AgentSummary }) {
       />
       <Tile label="Uptime" value={formatUptime(m.uptime_seconds)} />
     </div>
+  );
+}
+
+const AUTH_LOGS_LABEL: Record<string, string> = {
+  journald: "readable (journald)",
+  "auth.log": "readable (/var/log/auth.log)",
+  secure: "readable (/var/log/secure)",
+  none: "not readable",
+};
+
+/** What the agent found it can read on this host, as it reported. */
+function Capabilities({ agent }: { agent: AgentSummary }) {
+  const authLogs = String(agent.capabilities.auth_logs ?? "none");
+  return (
+    <p className="text-muted-foreground text-xs">
+      Login logs: {AUTH_LOGS_LABEL[authLogs] ?? authLogs}. Login monitoring is not part of Hangar
+      yet; this shows whether the agent could read them with its current permissions.
+    </p>
   );
 }
 
@@ -180,6 +199,8 @@ export function ServerPage({ token, id, now }: { token: string; id: string; now:
       <Tiles agent={agent} />
       <MetricsCard token={token} id={agent.id} cpus={agent.last_metrics?.cpu_count ?? 0} />
       <UpdatesCard status={updates} now={now} />
+      <PackagesCard token={token} id={agent.id} now={now} />
+      <Capabilities agent={agent} />
     </div>
   );
 }
