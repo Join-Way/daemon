@@ -17,6 +17,7 @@ import {
   usageLevel,
   usedPercent,
 } from "@/lib/format";
+import { serverHref } from "@/lib/route";
 import { levelClass } from "./levels";
 
 function Usage({ total, free }: { total: number; free: number }) {
@@ -44,12 +45,40 @@ function StatusBadge({ agent, now }: { agent: AgentSummary; now: number }) {
   );
 }
 
-const AUTH_LOGS_LABEL: Record<string, string> = {
-  journald: "journald",
-  "auth.log": "auth.log",
-  secure: "secure",
-  none: "not visible",
-};
+/** Pending updates in one cell: the count, then what needs attention. */
+function UpdatesCell({ agent }: { agent: AgentSummary }) {
+  if (agent.update_count === null) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  const security = agent.security_update_count;
+  const major = agent.major_update_count ?? 0;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <span className="tabular-nums">
+        {agent.update_count === 0 ? "up to date" : agent.update_count}
+      </span>
+      {security !== null && security > 0 && (
+        <Badge variant="destructive" title="Security updates">
+          {security} security
+        </Badge>
+      )}
+      {major > 0 && (
+        <Badge variant="outline" title="Updates that change the major version">
+          {major} major
+        </Badge>
+      )}
+      {agent.reboot_required && (
+        <Badge
+          variant="outline"
+          className="border-amber-500/60"
+          title="The host waits for a reboot"
+        >
+          reboot
+        </Badge>
+      )}
+    </div>
+  );
+}
 
 export function ServerTable({
   agents,
@@ -81,7 +110,7 @@ export function ServerTable({
             <TableHead className="text-right">Memory</TableHead>
             <TableHead className="text-right">Disk</TableHead>
             <TableHead className="text-right">Packages</TableHead>
-            <TableHead>Login logs</TableHead>
+            <TableHead className="text-right">Updates</TableHead>
             <TableHead>Agent</TableHead>
             <TableHead />
           </TableRow>
@@ -89,14 +118,15 @@ export function ServerTable({
         <TableBody>
           {agents.map((a) => {
             const m = a.last_metrics;
-            const authLogs = String(a.capabilities.auth_logs ?? "none");
             return (
               <TableRow key={a.id}>
                 <TableCell>
                   <StatusBadge agent={a} now={now} />
                 </TableCell>
                 <TableCell>
-                  <div className="font-medium">{a.hostname}</div>
+                  <a className="font-medium hover:underline" href={serverHref(a.id)}>
+                    {a.hostname}
+                  </a>
                   <div className="text-muted-foreground text-xs">
                     {a.arch} · {a.kernel || "unknown kernel"}
                   </div>
@@ -123,13 +153,8 @@ export function ServerTable({
                   {m ? <Usage total={m.disk_total_bytes} free={m.disk_free_bytes} /> : "—"}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{a.package_count ?? "—"}</TableCell>
-                <TableCell>
-                  <span
-                    className={authLogs === "none" ? "text-muted-foreground" : ""}
-                    title="Whether the agent can read SSH/sudo login events on this host"
-                  >
-                    {AUTH_LOGS_LABEL[authLogs] ?? authLogs}
-                  </span>
+                <TableCell className="text-right">
+                  <UpdatesCell agent={a} />
                 </TableCell>
                 <TableCell className="text-muted-foreground font-mono text-xs">
                   {a.agent_version}
