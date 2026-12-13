@@ -171,6 +171,22 @@ Add your site on the **Sites** tab. To test delivery, stop the agent on a host
 again. Alerts that opened before Telegram was configured are not sent later. If
 nothing arrives, look at `docker compose -f deploy/docker-compose.yml logs server`.
 
+## Do not monitor a host only from itself
+
+If `daemon-server` runs on the VPS it monitors, a VPS outage takes down the
+dashboard and the alerts together with your site: **you get no message at all**.
+A stopped Docker, a full disk or a broken network do the same.
+
+- **Better:** run the control plane (this compose file and Caddy) on a second,
+  small host, and only the agent on the VPS you care about.
+- **If you have one host:** pair it with an uptime check that runs somewhere
+  else (any hosted monitoring service) and watches
+  `https://monitor.example.com/healthz`. It answers 200 when the server can
+  reach its database and 503 when it cannot.
+
+A single host still warns you about expiring certificates and domains, which is
+useful on its own. It cannot report its own death.
+
 ## What the agent can access
 
 See [docs/threat-model.md](../docs/threat-model.md).
