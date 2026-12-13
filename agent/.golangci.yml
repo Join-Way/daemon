@@ -11,10 +11,21 @@ linters:
     - revive
     - unconvert
   settings:
+    gosec:
+      excludes:
+        # G304 (file path from a variable): reading operator-configured paths
+        # (state, keys, /proc under a test root) is the agent's whole job.
+        - G304
     revive:
       rules:
         - name: exported
           disabled: true
+
+  exclusions:
+    rules:
+      # Tests create fixtures with ordinary modes and fake tokens.
+      - path: _test\.go
+        linters: [gosec]
 
 formatters:
   enable:

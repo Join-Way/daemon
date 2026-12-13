@@ -47,7 +47,9 @@ Licenses: `agent/` is **Apache-2.0** and the server + web are **AGPL-3.0**. LICE
 
 ```
 agent/            Go module github.com/join-way/daemon/agent
-  cmd/daemon-agent/
+  cmd/daemon-agent/   CLI: run (default), keygen, pin-key, version
+  internal/agent/     enroll + heartbeat loop, task authorization (default deny)
+  internal/atomicfile/ temp file + fsync + rename
   internal/collect/   host facts, metrics, package inventory (read-only)
   internal/client/    HTTP client for the server API
   internal/state/     agent identity file (0600, atomic writes)
