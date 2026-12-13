@@ -38,7 +38,7 @@ func URL(t testing.TB) string {
 // The schema is dropped when the test ends.
 func Pool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	pool := EmptyPool(t)
+	pool := emptyPool(t)
 	m, err := db.NewMigrator(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -50,8 +50,8 @@ func Pool(t testing.TB) *pgxpool.Pool {
 	return pool
 }
 
-// EmptyPool is Pool without migrations: the schema has no tables.
-func EmptyPool(t testing.TB) *pgxpool.Pool {
+// emptyPool creates the schema and a pool bound to it, without tables.
+func emptyPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
 	url := URL(t)
