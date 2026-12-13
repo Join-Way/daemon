@@ -437,6 +437,7 @@ func TestDeleteAgent(t *testing.T) {
 	e := newEnv(t)
 	id, token := e.register("web-1")
 	e.exec(`INSERT INTO alerts (key, kind, severity, subject, opened_at) VALUES ($1, 'agent_offline', 'critical', 'web-1', now())`, "agent_offline:"+id)
+	e.exec(`INSERT INTO alerts (key, kind, severity, subject, opened_at) VALUES ($1, 'reboot_required', 'warning', 'web-1', now())`, "reboot_required:"+id)
 	if status, _, _ := e.do("DELETE", "/api/v1/agents/"+id, token, nil); status != http.StatusUnauthorized {
 		t.Fatalf("agent deleted itself: %d", status)
 	}

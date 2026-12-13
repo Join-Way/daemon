@@ -27,10 +27,12 @@ func (e AgentSummaryStatus) Valid() bool {
 
 // Defines values for AlertOutKind.
 const (
-	AgentOffline   AlertOutKind = "agent_offline"
-	CertExpiring   AlertOutKind = "cert_expiring"
-	DomainExpiring AlertOutKind = "domain_expiring"
-	SiteDown       AlertOutKind = "site_down"
+	AgentOffline    AlertOutKind = "agent_offline"
+	CertExpiring    AlertOutKind = "cert_expiring"
+	DomainExpiring  AlertOutKind = "domain_expiring"
+	RebootRequired  AlertOutKind = "reboot_required"
+	SecurityUpdates AlertOutKind = "security_updates"
+	SiteDown        AlertOutKind = "site_down"
 )
 
 // Valid indicates whether the value is a known member of the AlertOutKind enum.
@@ -41,6 +43,10 @@ func (e AlertOutKind) Valid() bool {
 	case CertExpiring:
 		return true
 	case DomainExpiring:
+		return true
+	case RebootRequired:
+		return true
+	case SecurityUpdates:
 		return true
 	case SiteDown:
 		return true

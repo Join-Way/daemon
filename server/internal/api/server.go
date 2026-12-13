@@ -265,7 +265,7 @@ func (s *Server) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) 
 	id := req.AgentId
 	var deleted int64
 	err := db.InTx(ctx, s.Pool, func(q *db.Queries, _ pgx.Tx) error {
-		if err := q.DeleteAlertsByKey(ctx, []string{alerts.AgentKey(id.String())}); err != nil {
+		if err := q.DeleteAlertsByKey(ctx, alerts.AgentKeys(id.String())); err != nil {
 			return err
 		}
 		n, err := q.DeleteAgent(ctx, id)

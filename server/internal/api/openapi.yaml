@@ -722,7 +722,9 @@ components:
       required: [id, kind, severity, subject, details, opened_at, resolved_at]
       properties:
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [agent_offline, site_down, cert_expiring, domain_expiring] }
+        kind:
+          type: string
+          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required]
         severity: { type: string, enum: [warning, critical] }
         subject: { type: string }
         details: { type: object, additionalProperties: true }

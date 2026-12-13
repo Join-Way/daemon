@@ -181,6 +181,93 @@ func (q *Queries) ListOpenAlerts(ctx context.Context) ([]Alert, error) {
 	return items, nil
 }
 
+const listPendingReboots = `-- name: ListPendingReboots :many
+SELECT id, hostname, reboot_required_since, reboot_reasons FROM agents
+WHERE reboot_required AND reboot_required_since < $1
+ORDER BY id
+`
+
+type ListPendingRebootsRow struct {
+	ID                  uuid.UUID
+	Hostname            string
+	RebootRequiredSince *time.Time
+	RebootReasons       []byte
+}
+
+// Agents that have needed a reboot since before the cutoff.
+func (q *Queries) ListPendingReboots(ctx context.Context, rebootRequiredSince *time.Time) ([]ListPendingRebootsRow, error) {
+	rows, err := q.db.Query(ctx, listPendingReboots, rebootRequiredSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPendingRebootsRow
+	for rows.Next() {
+		var i ListPendingRebootsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hostname,
+			&i.RebootRequiredSince,
+			&i.RebootReasons,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSecurityUpdateBacklog = `-- name: ListSecurityUpdateBacklog :many
+SELECT a.id, a.hostname,
+       count(*)::integer AS pending,
+       min(u.first_seen_at)::timestamptz AS oldest,
+       (array_agg(u.name ORDER BY u.first_seen_at, u.name))[1:5]::text[] AS sample
+FROM agents a
+JOIN package_updates u ON u.agent_id = a.id
+WHERE u.security AND u.first_seen_at < $1
+GROUP BY a.id, a.hostname
+ORDER BY a.id
+`
+
+type ListSecurityUpdateBacklogRow struct {
+	ID       uuid.UUID
+	Hostname string
+	Pending  int32
+	Oldest   time.Time
+	Sample   []string
+}
+
+// Agents with security updates pending since before the cutoff: how many,
+// since when, and the first few package names.
+func (q *Queries) ListSecurityUpdateBacklog(ctx context.Context, firstSeenAt time.Time) ([]ListSecurityUpdateBacklogRow, error) {
+	rows, err := q.db.Query(ctx, listSecurityUpdateBacklog, firstSeenAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSecurityUpdateBacklogRow
+	for rows.Next() {
+		var i ListSecurityUpdateBacklogRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hostname,
+			&i.Pending,
+			&i.Oldest,
+			&i.Sample,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAlertEvaluation = `-- name: LockAlertEvaluation :exec
 SELECT pg_advisory_xact_lock(hashtext('daemon.evaluate_alerts'))
 `

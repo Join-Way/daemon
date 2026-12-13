@@ -28,7 +28,8 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.ListenAddr != ":8080" || c.OfflineAfter != 90*time.Second || !c.AutoMigrate || !c.APIDocs ||
 		c.AlertLanguage != "en" || c.RetentionRawDays != 7 || c.Retention5mDays != 90 || c.Retention1hDays != 730 ||
-		c.RetentionInventoryDays != 365 || c.CheckFailuresToDown != 2 || c.TelegramEnabled() {
+		c.RetentionInventoryDays != 365 || c.CheckFailuresToDown != 2 || c.TelegramEnabled() ||
+		c.SecurityUpdateWarnDays != 3 || c.RebootWarnDays != 7 {
 		t.Errorf("%+v", c)
 	}
 }

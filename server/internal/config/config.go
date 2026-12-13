@@ -30,6 +30,9 @@ type Config struct {
 	CheckFailuresToDown int
 	CertWarnDays        int
 	DomainWarnDays      int
+	// Days a security update or a reboot may stay pending before an alert.
+	SecurityUpdateWarnDays int
+	RebootWarnDays         int
 
 	RetentionRawDays          int
 	Retention5mDays           int
@@ -66,6 +69,9 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		CheckFailuresToDown: r.positive("DAEMON_CHECK_FAILURES_TO_DOWN", 2),
 		CertWarnDays:        r.positive("DAEMON_CERT_WARN_DAYS", 14),
 		DomainWarnDays:      r.positive("DAEMON_DOMAIN_WARN_DAYS", 30),
+
+		SecurityUpdateWarnDays: r.positive("DAEMON_SECURITY_UPDATE_WARN_DAYS", 3),
+		RebootWarnDays:         r.positive("DAEMON_REBOOT_WARN_DAYS", 7),
 
 		RetentionRawDays:          r.positive("DAEMON_RETENTION_RAW_DAYS", 7),
 		Retention5mDays:           r.positive("DAEMON_RETENTION_5M_DAYS", 90),

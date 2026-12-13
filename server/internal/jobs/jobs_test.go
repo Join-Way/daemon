@@ -34,6 +34,7 @@ var (
 func testConfig() config.Config {
 	return config.Config{
 		OfflineAfter: 90 * time.Second, CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30,
+		SecurityUpdateWarnDays: 3, RebootWarnDays: 7,
 		AlertLanguage: "ru", RetentionRawDays: 7, RetentionCheckResultsDays: 30,
 		Retention5mDays: 90, Retention1hDays: 730, RetentionInventoryDays: 365,
 	}
@@ -595,5 +596,79 @@ func TestRetentionDeletesOnlyOldInventoryEvents(t *testing.T) {
 	_ = e.pool.QueryRow(e.ctx, "SELECT count(*) FROM inventory_events").Scan(&left)
 	if left != 1 {
 		t.Fatalf("%d inventory events left", left)
+	}
+}
+
+// --- pending updates and reboots ------------------------------------------------------
+
+func (e *tenv) pendingUpdate(agent uuid.UUID, name string, security bool, since time.Time) {
+	e.t.Helper()
+	e.exec(`INSERT INTO package_updates (agent_id, name, arch, current_version, candidate_version, origin, security, major, first_seen_at)
+		VALUES ($1, $2, 'amd64', '1.0', '1.1', 'Debian-Security:12/stable-security', $3, false, $4)`, agent, name, security, since)
+}
+
+func (e *tenv) openAlerts(kind string) []db.Alert {
+	e.t.Helper()
+	all, err := e.q.ListOpenAlerts(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var out []db.Alert
+	for _, a := range all {
+		if a.Kind == kind {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func TestSecurityUpdatesPendingTooLongAlert(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("web-1", &now)
+	e.pendingUpdate(agent, "libc6", true, now.AddDate(0, 0, -1))
+	e.pendingUpdate(agent, "bash", false, now.AddDate(0, 0, -30))
+	if e.evaluate(now); len(e.openAlerts(alerts.KindSecurityUpdate)) != 0 {
+		t.Fatal("alert for a security update pending one day, or for a non-security one")
+	}
+
+	e.exec("UPDATE package_updates SET first_seen_at = $1 WHERE name = 'libc6'", now.AddDate(0, 0, -4))
+	e.pendingUpdate(agent, "openssl", true, now.AddDate(0, 0, -5))
+	if c := e.evaluate(now); c.Opened != 1 {
+		t.Fatalf("%+v", c)
+	}
+	open := e.openAlerts(alerts.KindSecurityUpdate)
+	if len(open) != 1 || open[0].Subject != "web-1" || open[0].Severity != alerts.SeverityWarning {
+		t.Fatalf("%+v", open)
+	}
+	var d map[string]any
+	_ = json.Unmarshal(open[0].Details, &d)
+	if d["count"] != float64(2) || d["packages"].([]any)[0] != "openssl" {
+		t.Errorf("details: %v", d)
+	}
+
+	// Upgraded: the rows are gone, the alert resolves.
+	e.exec("DELETE FROM package_updates")
+	if c := e.evaluate(now); c.Resolved != 1 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestRebootPendingTooLongAlert(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("web-1", &now)
+	e.exec(`UPDATE agents SET reboot_required = true, reboot_required_since = $2,
+		reboot_reasons = '["linux-image-6.1.0-21-amd64"]' WHERE id = $1`, agent, now.AddDate(0, 0, -2))
+	if e.evaluate(now); len(e.openAlerts(alerts.KindRebootPending)) != 0 {
+		t.Fatal("alert before DAEMON_REBOOT_WARN_DAYS passed")
+	}
+	e.exec("UPDATE agents SET reboot_required_since = $2 WHERE id = $1", agent, now.AddDate(0, 0, -8))
+	if c := e.evaluate(now); c.Opened != 1 {
+		t.Fatalf("%+v", c)
+	}
+	e.exec("UPDATE agents SET reboot_required = false, reboot_required_since = NULL WHERE id = $1", agent)
+	if c := e.evaluate(now); c.Resolved != 1 {
+		t.Fatalf("%+v", c)
 	}
 }

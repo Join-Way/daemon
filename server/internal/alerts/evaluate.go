@@ -26,6 +26,8 @@ const (
 	KindSiteDown       = "site_down"
 	KindCertExpiring   = "cert_expiring"
 	KindDomainExpiring = "domain_expiring"
+	KindSecurityUpdate = "security_updates"
+	KindRebootPending  = "reboot_required"
 
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
@@ -49,6 +51,9 @@ type Thresholds struct {
 	OfflineAfter   time.Duration
 	CertWarnDays   int
 	DomainWarnDays int
+	// Days a security update or a reboot may stay pending (ADR-0005).
+	SecurityUpdateWarnDays int
+	RebootWarnDays         int
 }
 
 // Problem is one current issue. Key identifies it across runs, for example
@@ -69,6 +74,11 @@ type Counts struct {
 // AgentKey and CheckKey build alert keys; deleting an agent or a check uses
 // them to drop its alerts silently.
 func AgentKey(agentID string) string { return KindAgentOffline + ":" + agentID }
+
+// AgentKeys are every alert key an agent can have.
+func AgentKeys(agentID string) []string {
+	return []string{AgentKey(agentID), KindSecurityUpdate + ":" + agentID, KindRebootPending + ":" + agentID}
+}
 
 // CheckKeys are every alert key a check can have.
 func CheckKeys(checkID string) []string {
@@ -97,6 +107,40 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 			Severity: SeverityCritical,
 			Subject:  a.Hostname,
 			Details:  map[string]any{"last_seen_at": iso(*a.LastSeenAt)},
+		})
+	}
+
+	backlog, err := q.ListSecurityUpdateBacklog(ctx, now.AddDate(0, 0, -th.SecurityUpdateWarnDays))
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range backlog {
+		problems = append(problems, Problem{
+			Key:      KindSecurityUpdate + ":" + b.ID.String(),
+			Kind:     KindSecurityUpdate,
+			Severity: SeverityWarning,
+			Subject:  b.Hostname,
+			Details: map[string]any{
+				"count": b.Pending, "pending_since": iso(b.Oldest), "packages": b.Sample,
+			},
+		})
+	}
+
+	reboots, err := q.ListPendingReboots(ctx, ptr(now.AddDate(0, 0, -th.RebootWarnDays)))
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reboots {
+		reasons := []string{}
+		if r.RebootReasons != nil {
+			_ = json.Unmarshal(r.RebootReasons, &reasons) // a broken list still alerts, without reasons
+		}
+		problems = append(problems, Problem{
+			Key:      KindRebootPending + ":" + r.ID.String(),
+			Kind:     KindRebootPending,
+			Severity: SeverityWarning,
+			Subject:  r.Hostname,
+			Details:  map[string]any{"pending_since": iso(*r.RebootRequiredSince), "reasons": reasons},
 		})
 	}
 
