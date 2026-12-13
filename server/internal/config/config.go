@@ -51,7 +51,7 @@ const DefaultListenAddr = ":8080"
 func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 	c := Config{
-		DatabaseURL:   NormalizeDatabaseURL(r.required("DAEMON_DATABASE_URL")),
+		DatabaseURL:   r.required("DAEMON_DATABASE_URL"),
 		EnrollToken:   r.secret("DAEMON_ENROLL_TOKEN"),
 		AdminToken:    r.secret("DAEMON_ADMIN_TOKEN"),
 		ListenAddr:    r.str("DAEMON_LISTEN_ADDR", DefaultListenAddr),
@@ -78,15 +78,6 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, errors.Join(r.errs...)
 	}
 	return c, nil
-}
-
-// NormalizeDatabaseURL accepts the SQLAlchemy-style URL that the Python server
-// used ("postgresql+asyncpg://…"), so existing .env files keep working.
-func NormalizeDatabaseURL(v string) string {
-	if rest, ok := strings.CutPrefix(v, "postgresql+asyncpg://"); ok {
-		return "postgresql://" + rest
-	}
-	return v
 }
 
 type reader struct {
