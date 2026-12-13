@@ -1,6 +1,6 @@
 # ADR-0002: Background jobs, site checks and alert delivery
 
-- Status: accepted
+- Status: accepted; the job mechanics are amended by [ADR-0003](0003-go-server.md)
 - Date: 2026-12-13
 
 ## Context
@@ -19,23 +19,20 @@ the task queue is PostgreSQL.
 
 ### Jobs run inside daemon-server, coordinated through PostgreSQL
 
-- The server process starts a scheduler loop in its lifespan
-  (`DAEMON_JOBS_ENABLED`, default on). No extra container is needed.
-- **Periodic jobs** (alert evaluation, notification delivery, retention) have
-  a row in `scheduled_jobs (name, next_run_at, …)`. A replica runs a job only
-  if it wins `UPDATE scheduled_jobs SET next_run_at = now() + interval WHERE
-  name = :name AND next_run_at <= now() RETURNING name`. That statement is
-  atomic, so several server replicas never run the same job twice, and the
-  schedule survives restarts.
-- **Per-item work** (each site check) is claimed with
-  `SELECT … FOR UPDATE SKIP LOCKED` on `checks.next_run_at`. Probes run
-  concurrently with a cap on parallelism.
-- A job that throws is logged and recorded in `scheduled_jobs.last_error`.
-  It never stops the loop.
+(The first version used a hand-written `scheduled_jobs` table; the Go server
+uses River instead, see ADR-0003. The guarantees below are unchanged.)
 
-We do not take on procrastinate or another queue library yet. These two SQL
-patterns cover Milestone 2 in under 200 lines. We will reconsider when
-agent-facing tasks (RestoreRunner) need retries, priorities and dead-lettering.
+- The server process runs a River client next to the HTTP server. No extra
+  container is needed.
+- **Periodic jobs** (enqueue due checks every 5 s, alert evaluation every
+  15 s, notification delivery every 5 s, retention hourly) are River periodic
+  jobs with per-period uniqueness, so several replicas never run one twice.
+- **Per-item work**: due checks are claimed with
+  `SELECT … FOR UPDATE SKIP LOCKED` on `checks.next_run_at`, and each becomes
+  a `check_site` job on its own queue (10 workers) in the same transaction.
+- Alert evaluation also takes a transaction-scoped advisory lock, so two runs
+  can never open the same alert twice.
+- A job that fails is logged by River. It never stops the others.
 
 ### Alerts are state, notifications are an outbox
 
@@ -70,11 +67,11 @@ agent-facing tasks (RestoreRunner) need retries, priorities and dead-lettering.
 
 ## Consequences
 
-- Still two containers. With several server replicas, jobs and checks are
-  spread across them safely.
-- Jobs share the server's event loop. Probes are async and capped, so the API
-  stays responsive. If that stops being true, a second process can run the
-  same image with the HTTP server off and jobs on.
+- Still one binary plus PostgreSQL. With several server replicas, jobs and
+  checks are spread across them safely.
+- Jobs run in the server process with capped concurrency, so the API stays
+  responsive. If that stops being true, a second process can run the same
+  binary with the HTTP server off and jobs on.
 - Alert delivery is at-least-once. A crash after Telegram accepted a message
   but before the row was marked sent can send the message twice, which is
   better than never.
