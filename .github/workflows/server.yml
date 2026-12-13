@@ -28,6 +28,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://daemon:daemon@localhost:5432/daemon_test
+      DAEMON_DATABASE_URL: postgresql+asyncpg://daemon:daemon@localhost:5432/daemon_test
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -39,3 +40,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pyright
       - run: uv run pytest -q
+      - name: migrations apply cleanly and match the models
+        run: |
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic check
