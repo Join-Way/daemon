@@ -41,8 +41,11 @@ and the dashboard shows it; an empty list then means "unknown".
   or a newer kernel of the same flavour is installed, the host runs an old
   kernel. Without `/lib/modules` (containers) this check says nothing.
 
-**Cadence:** the report travels with the package inventory (first heartbeat,
-then every `-inventory-interval`, 1 h by default).
+**Cadence:** the report travels with the package inventory: on the first
+heartbeat, then every `-inventory-interval` (1 h by default), and right
+after the package database, the package lists or the reboot marker change
+(the agent compares their mtimes on every heartbeat), so an upgrade shows
+up within one heartbeat.
 
 **The server decides what "major" means**, so the heuristic can improve
 without an agent release: drop the epoch and the packaging revision, compare
