@@ -1,6 +1,8 @@
 package collect
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -148,5 +150,137 @@ func TestParseAPKUpgradableIgnoresWarnings(t *testing.T) {
 	list, err := ParseAPKUpgradable(strings.NewReader(in))
 	if err != nil || len(list) != 0 {
 		t.Fatalf("%+v %v", list, err)
+	}
+}
+
+// fakeTools makes a collector whose commands answer from a table.
+func fakeTools(t *testing.T, root string, have []string, answers map[string]func() ([]byte, error)) *Collector {
+	t.Helper()
+	c := testCollector(root)
+	c.LookPath = func(name string) bool {
+		for _, h := range have {
+			if h == name {
+				return true
+			}
+		}
+		return false
+	}
+	c.Run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		cmd := strings.Join(append([]string{name}, args...), " ")
+		answer, ok := answers[cmd]
+		if !ok {
+			t.Errorf("unexpected command %q", cmd)
+			return nil, errors.New("unexpected command")
+		}
+		return answer()
+	}
+	return c
+}
+
+func ok(b []byte) func() ([]byte, error) { return func() ([]byte, error) { return b, nil } }
+
+const aptCmd = "apt-get -s -o Debug::NoLocking=1 dist-upgrade"
+
+func TestUpdatesApt(t *testing.T) {
+	root := fakeRoot(t, map[string]string{"/var/lib/apt/periodic/update-success-stamp": ""})
+	c := fakeTools(t, root, []string{"dpkg-query", "apt-get"}, map[string]func() ([]byte, error){
+		aptCmd: ok(readTestdata(t, "apt-get-sim-debian12")),
+	})
+	r := c.Updates(context.Background(), nil)
+	if r == nil || r.Manager != "apt" || r.Error != "" || len(r.Updates) != 49 || r.MetadataAt == nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestUpdatesAptFailure(t *testing.T) {
+	c := fakeTools(t, t.TempDir(), []string{"dpkg-query", "apt-get"}, map[string]func() ([]byte, error){
+		aptCmd: func() ([]byte, error) {
+			return nil, &ExitError{Name: "apt-get", Code: 100, Stderr: "E: The package lists or status file could not be parsed or opened."}
+		},
+	})
+	r := c.Updates(context.Background(), nil)
+	if r == nil || !strings.Contains(r.Error, "could not be parsed") || r.Updates != nil || r.MetadataAt != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestUpdatesDnf(t *testing.T) {
+	root := fakeRoot(t, map[string]string{"/var/cache/dnf/baseos.solv": "x"})
+	installed := []Package{{Name: "vim-minimal", Version: "2:8.2.2637-20.el9_1", Arch: "x86_64"}}
+	c := fakeTools(t, root, []string{"rpm", "dnf"}, map[string]func() ([]byte, error){
+		"dnf -C -q check-update": func() ([]byte, error) {
+			return readTestdata(t, "dnf-check-update-rocky9"), &ExitError{Name: "dnf", Code: 100}
+		},
+		"dnf -C -q updateinfo list --updates --security": ok(readTestdata(t, "dnf-updateinfo-security-rocky9")),
+	})
+	r := c.Updates(context.Background(), installed)
+	if r == nil || r.Manager != "dnf" || r.Error != "" || len(r.Updates) != 112 || r.MetadataAt == nil {
+		t.Fatalf("%+v", r)
+	}
+	if v := find(t, r.Updates, "vim-minimal"); v.CurrentVersion != "2:8.2.2637-20.el9_1" || v.Security == nil {
+		t.Errorf("vim-minimal: %+v", v)
+	}
+	if v := find(t, r.Updates, "curl-minimal"); !isTrue(v.Security) {
+		t.Errorf("curl-minimal: %+v", v)
+	}
+	if v := find(t, r.Updates, "alternatives"); !isFalse(v.Security) {
+		t.Errorf("alternatives: %+v", v)
+	}
+}
+
+func TestUpdatesDnfWithoutUpdateinfo(t *testing.T) {
+	c := fakeTools(t, t.TempDir(), []string{"rpm", "dnf"}, map[string]func() ([]byte, error){
+		"dnf -C -q check-update": func() ([]byte, error) {
+			return []byte("bash.x86_64  5.1.8-9.el9  baseos\n"), &ExitError{Name: "dnf", Code: 100}
+		},
+		"dnf -C -q updateinfo list --updates --security": func() ([]byte, error) {
+			return nil, &ExitError{Name: "dnf", Code: 1}
+		},
+	})
+	r := c.Updates(context.Background(), nil)
+	if r == nil || len(r.Updates) != 1 || r.Updates[0].Security != nil {
+		t.Fatalf("security must stay unknown: %+v", r)
+	}
+}
+
+func TestUpdatesDnfUpToDateAndBroken(t *testing.T) {
+	answers := map[string]func() ([]byte, error){
+		"dnf -C -q check-update":                         ok(nil),
+		"dnf -C -q updateinfo list --updates --security": ok(nil),
+	}
+	c := fakeTools(t, t.TempDir(), []string{"rpm", "dnf"}, answers)
+	if r := c.Updates(context.Background(), nil); r == nil || r.Error != "" || len(r.Updates) != 0 {
+		t.Fatalf("up to date: %+v", r)
+	}
+	answers["dnf -C -q check-update"] = func() ([]byte, error) {
+		return nil, &ExitError{Name: "dnf", Code: 1, Stderr: "Error: Cache-only enabled but no cache for 'baseos'"}
+	}
+	if r := c.Updates(context.Background(), nil); r == nil || !strings.Contains(r.Error, "no cache") {
+		t.Fatalf("broken: %+v", r)
+	}
+}
+
+func TestUpdatesApk(t *testing.T) {
+	c := fakeTools(t, t.TempDir(), []string{"apk"}, nil)
+	if r := c.Updates(context.Background(), nil); r == nil || !strings.Contains(r.Error, "apk update") {
+		t.Fatalf("no index: %+v", r)
+	}
+
+	root := fakeRoot(t, map[string]string{"/var/cache/apk/APKINDEX.4a3f9d1c.tar.gz": "x"})
+	c = fakeTools(t, root, []string{"apk"}, map[string]func() ([]byte, error){
+		"apk list --upgradable": ok(readTestdata(t, "apk-list-upgradable")),
+	})
+	if r := c.Updates(context.Background(), nil); r == nil || r.Error != "" || len(r.Updates) != 10 || r.MetadataAt == nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestUpdatesWithoutSupportedTool(t *testing.T) {
+	// rpm without dnf or yum (for example zypper hosts).
+	if r := fakeTools(t, t.TempDir(), []string{"rpm"}, nil).Updates(context.Background(), nil); r != nil {
+		t.Fatalf("%+v", r)
+	}
+	if r := fakeTools(t, t.TempDir(), nil, nil).Updates(context.Background(), nil); r != nil {
+		t.Fatalf("%+v", r)
 	}
 }

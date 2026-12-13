@@ -1,10 +1,15 @@
 package collect
 
 import (
+	"bytes"
+	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Update is one pending package update (ADR-0005).
@@ -153,4 +158,152 @@ func sortUpdates(u []Update) []Update {
 		return u[i].Arch < u[j].Arch
 	})
 	return u
+}
+
+// UpdatesReport is what the agent knows about pending updates and the
+// reboot state. Error says why Updates could not be read; the list is then
+// empty and means "unknown".
+type UpdatesReport struct {
+	Manager    string
+	Updates    []Update
+	Error      string
+	MetadataAt *time.Time // when the package lists were last refreshed, roughly
+	Reboot     Reboot
+}
+
+// Updates reads pending updates with the host's package manager, from its
+// local metadata only: it never refreshes it. installed is the inventory
+// from the same tick, used where the tool does not print installed
+// versions (dnf). It returns nil when the host has no supported tool.
+func (c *Collector) Updates(ctx context.Context, installed []Package) *UpdatesReport {
+	var r *UpdatesReport
+	switch c.PackageManager() {
+	case ManagerDpkg:
+		if !c.LookPath("apt-get") {
+			return nil
+		}
+		r = c.aptUpdates(ctx)
+	case ManagerRPM:
+		switch {
+		case c.LookPath("dnf"):
+			r = c.dnfUpdates(ctx, "dnf", installed)
+		case c.LookPath("yum"):
+			r = c.dnfUpdates(ctx, "yum", installed)
+		default:
+			return nil
+		}
+	case ManagerAPK:
+		r = c.apkUpdates(ctx)
+	default:
+		return nil
+	}
+	r.Reboot = c.Reboot(ctx)
+	return r
+}
+
+func (c *Collector) aptUpdates(ctx context.Context) *UpdatesReport {
+	r := &UpdatesReport{Manager: "apt", MetadataAt: c.newestMTime(
+		"/var/lib/apt/lists", "/var/lib/apt/lists/partial",
+		"/var/lib/apt/periodic/update-success-stamp", "/var/lib/apt/periodic/update-stamp",
+	)}
+	out, err := c.Run(ctx, "apt-get", "-s", "-o", "Debug::NoLocking=1", "dist-upgrade")
+	if err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	if r.Updates, err = ParseAptSimulation(bytes.NewReader(out)); err != nil {
+		r.Error, r.Updates = err.Error(), nil
+	}
+	return r
+}
+
+// dnfUpdates uses -C: read the system cache as an ordinary user, never
+// download metadata.
+func (c *Collector) dnfUpdates(ctx context.Context, tool string, installed []Package) *UpdatesReport {
+	r := &UpdatesReport{Manager: tool, MetadataAt: c.newestMTime(c.glob("/var/cache/dnf/*.solv")...)}
+	out, err := c.Run(ctx, tool, "-C", "-q", "check-update")
+	if code := exitCode(err); code != 0 && code != 100 { // 100: updates available
+		r.Error = err.Error()
+		return r
+	}
+	list, err := ParseDnfCheckUpdate(bytes.NewReader(out))
+	if err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	versions := make(map[string]string, len(installed))
+	for _, p := range installed {
+		versions[p.Name+"."+p.Arch] = p.Version
+	}
+	// Without updateinfo (no advisories in the repos, or an old yum) the
+	// security flag stays unknown rather than false.
+	var security map[string]bool
+	if secOut, err := c.Run(ctx, tool, "-C", "-q", "updateinfo", "list", "--updates", "--security"); err == nil {
+		security, _ = ParseDnfSecurity(bytes.NewReader(secOut))
+	}
+	for i := range list {
+		key := list[i].Name + "." + list[i].Arch
+		list[i].CurrentVersion = versions[key]
+		if security != nil {
+			s := security[key]
+			list[i].Security = &s
+		}
+	}
+	r.Updates = list
+	return r
+}
+
+func (c *Collector) apkUpdates(ctx context.Context) *UpdatesReport {
+	indexes := c.glob("/var/cache/apk/APKINDEX.*.tar.gz")
+	r := &UpdatesReport{Manager: "apk", MetadataAt: c.newestMTime(indexes...)}
+	if len(indexes) == 0 {
+		// apk then prints warnings and an empty list, which would read as
+		// "up to date".
+		r.Error = "no local package index in /var/cache/apk; run apk update"
+		return r
+	}
+	out, err := c.Run(ctx, "apk", "list", "--upgradable")
+	if err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	if r.Updates, err = ParseAPKUpgradable(bytes.NewReader(out)); err != nil {
+		r.Error, r.Updates = err.Error(), nil
+	}
+	return r
+}
+
+// glob returns host paths (as given, without Root) that match pattern.
+func (c *Collector) glob(pattern string) []string {
+	matches, err := filepath.Glob(c.path(pattern))
+	if err != nil {
+		return nil
+	}
+	out := make([]string, len(matches))
+	for i, m := range matches {
+		rel, err := filepath.Rel(c.path("/"), m)
+		if err != nil {
+			continue
+		}
+		out[i] = "/" + filepath.ToSlash(rel)
+	}
+	return out
+}
+
+// newestMTime is the latest modification time among the paths that exist.
+func (c *Collector) newestMTime(paths ...string) *time.Time {
+	var newest *time.Time
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		fi, err := os.Stat(c.path(p))
+		if err != nil {
+			continue
+		}
+		if t := fi.ModTime().UTC(); newest == nil || t.After(*newest) {
+			newest = &t
+		}
+	}
+	return newest
 }
