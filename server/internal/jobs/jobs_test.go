@@ -35,6 +35,7 @@ func testConfig() config.Config {
 	return config.Config{
 		OfflineAfter: 90 * time.Second, CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30,
 		AlertLanguage: "ru", RetentionRawDays: 7, RetentionCheckResultsDays: 30,
+		Retention5mDays: 90, Retention1hDays: 730,
 	}
 }
 
@@ -548,5 +549,32 @@ func TestRetentionDeletesOnlyOldRows(t *testing.T) {
 	_ = e.pool.QueryRow(e.ctx, "SELECT count(*) FROM heartbeats").Scan(&left)
 	if left != 2 {
 		t.Fatalf("%d heartbeats left", left)
+	}
+}
+
+func TestRetentionDeletesOnlyOldRollups(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC().Truncate(time.Hour)
+	agent := e.addAgent("web-1", &now)
+	insert := func(table string, days int) {
+		// table is one of two constants below, never user input.
+		e.exec(`INSERT INTO `+table+` (agent_id, bucket, sample_count, load1_avg, load1_max)
+			VALUES ($1, $2, 1, 0, 0)`, agent, now.AddDate(0, 0, -days))
+	}
+	for _, days := range []int{89, 91} {
+		insert("metrics_5m", days)
+	}
+	for _, days := range []int{729, 731, 800} {
+		insert("metrics_1h", days)
+	}
+	deleted, err := RunRetention(e.ctx, e.pool, testConfig(), now)
+	if err != nil || deleted["metrics_5m"] != 1 || deleted["metrics_1h"] != 2 {
+		t.Fatalf("%v %v", deleted, err)
+	}
+	var left5m, left1h int
+	_ = e.pool.QueryRow(e.ctx, "SELECT count(*) FROM metrics_5m").Scan(&left5m)
+	_ = e.pool.QueryRow(e.ctx, "SELECT count(*) FROM metrics_1h").Scan(&left1h)
+	if left5m != 1 || left1h != 1 {
+		t.Fatalf("left: metrics_5m %d, metrics_1h %d", left5m, left1h)
 	}
 }

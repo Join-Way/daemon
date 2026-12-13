@@ -50,3 +50,41 @@ func (q *Queries) DeleteHeartbeatsBefore(ctx context.Context, arg DeleteHeartbea
 	}
 	return result.RowsAffected(), nil
 }
+
+const deleteMetrics1hBefore = `-- name: DeleteMetrics1hBefore :execrows
+DELETE FROM metrics_1h WHERE ctid IN (
+    SELECT m.ctid FROM metrics_1h m WHERE m.bucket < $1 LIMIT $2
+)
+`
+
+type DeleteMetrics1hBeforeParams struct {
+	Cutoff time.Time
+	Batch  int32
+}
+
+func (q *Queries) DeleteMetrics1hBefore(ctx context.Context, arg DeleteMetrics1hBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMetrics1hBefore, arg.Cutoff, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteMetrics5mBefore = `-- name: DeleteMetrics5mBefore :execrows
+DELETE FROM metrics_5m WHERE ctid IN (
+    SELECT m.ctid FROM metrics_5m m WHERE m.bucket < $1 LIMIT $2
+)
+`
+
+type DeleteMetrics5mBeforeParams struct {
+	Cutoff time.Time
+	Batch  int32
+}
+
+func (q *Queries) DeleteMetrics5mBefore(ctx context.Context, arg DeleteMetrics5mBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMetrics5mBefore, arg.Cutoff, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
