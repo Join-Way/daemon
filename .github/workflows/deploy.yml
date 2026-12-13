@@ -36,13 +36,13 @@ jobs:
           docker network create daemon-ci
           docker run -d --name pg --network daemon-ci \
             -e POSTGRES_USER=daemon -e POSTGRES_PASSWORD=daemon -e POSTGRES_DB=daemon postgres:17
-          for i in $(seq 1 30); do docker exec pg pg_isready -U daemon && break; sleep 1; done
+          for _ in $(seq 1 30); do docker exec pg pg_isready -U daemon && break; sleep 1; done
           docker run -d --name server --network daemon-ci -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
             -e DAEMON_DATABASE_URL=postgresql://daemon:daemon@pg:5432/daemon \
             -e DAEMON_ENROLL_TOKEN=ci-enroll-token-0123456789 \
             -e DAEMON_ADMIN_TOKEN=ci-admin-token-0123456789 \
             daemon-server:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           curl -fsS http://127.0.0.1:8080/healthz
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
           curl -fsS http://127.0.0.1:8080/openapi.yaml | grep -q 'operationId: heartbeat'

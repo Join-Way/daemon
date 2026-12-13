@@ -110,12 +110,25 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@v6.2.0
+        env:
+          # A multi-platform package page on GHCR reads the index annotations,
+          # not the labels of the single images.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ${{ env.IMAGE }}
           # v1.2.3 -> 1.2.3, 1.2 and latest (latest is skipped for pre-releases).
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          # The repository has no root license file, so set these by hand.
+          labels: |
+            org.opencontainers.image.title=daemon-server
+            org.opencontainers.image.description=daemon control plane: server health, uptime, TLS and domain expiry, Telegram alerts
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          annotations: |
+            org.opencontainers.image.title=daemon-server
+            org.opencontainers.image.description=daemon control plane: server health, uptime, TLS and domain expiry, Telegram alerts
+            org.opencontainers.image.licenses=AGPL-3.0-only
       - id: build
         uses: docker/build-push-action@v7.4.0
         with:
@@ -125,6 +138,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           build-args: VERSION=${{ steps.meta.outputs.version }}
           sbom: true
           provenance: mode=max
