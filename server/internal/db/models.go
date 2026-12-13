@@ -92,6 +92,32 @@ type InventoryEvent struct {
 	NewVersion *string
 }
 
+type Metrics1h struct {
+	AgentID          uuid.UUID
+	Bucket           time.Time
+	SampleCount      int32
+	Load1Avg         float64
+	Load1Max         float64
+	MemUsedPctAvg    *float64
+	MemUsedPctMax    *float64
+	DiskUsedPctAvg   *float64
+	DiskUsedPctMax   *float64
+	DiskFreeMinBytes *int64
+}
+
+type Metrics5m struct {
+	AgentID          uuid.UUID
+	Bucket           time.Time
+	SampleCount      int32
+	Load1Avg         float64
+	Load1Max         float64
+	MemUsedPctAvg    *float64
+	MemUsedPctMax    *float64
+	DiskUsedPctAvg   *float64
+	DiskUsedPctMax   *float64
+	DiskFreeMinBytes *int64
+}
+
 type Notification struct {
 	ID            int64
 	AlertID       int64
