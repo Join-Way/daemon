@@ -307,3 +307,23 @@ func (c *Collector) newestMTime(paths ...string) *time.Time {
 	}
 	return newest
 }
+
+// packageStateFiles change when packages are installed or removed, or when
+// the package lists are refreshed.
+var packageStateFiles = []string{
+	"/var/lib/dpkg/status", "/var/lib/apt/lists", "/var/lib/apt/lists/partial",
+	"/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages",
+	"/lib/apk/db/installed",
+	"/run/reboot-required",
+}
+
+// PackageStateStamp is the newest modification time of the package
+// database and lists, or the zero time when none exist. The agent sends the
+// inventory early when it changes, so an upgrade shows up within a
+// heartbeat rather than an hour. It only stats files.
+func (c *Collector) PackageStateStamp() time.Time {
+	if t := c.newestMTime(append(packageStateFiles, c.glob("/var/cache/dnf/*.solv")...)...); t != nil {
+		return *t
+	}
+	return time.Time{}
+}
