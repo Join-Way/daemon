@@ -1,0 +1,75 @@
+name: release
+
+# A pushed tag v* builds the release: static agent and server binaries for
+# linux/amd64 and linux/arm64, an SBOM per archive and a keyless cosign
+# signature over checksums.txt (see .goreleaser.yaml). The GitHub release is
+# created as a draft; a maintainer reviews it and presses "Publish".
+#
+# Pull requests that touch the release setup run the same build as a
+# snapshot, so a broken config shows up before the tag does.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .goreleaser.yaml
+      - .github/workflows/release.yml
+      - deploy/Dockerfile
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: "**/go.sum"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+      - uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          # Signing needs the OIDC token of a tag build.
+          args: release --snapshot --clean --skip=sign
+
+  binaries:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the draft release and upload its assets
+      id-token: write # keyless cosign signature (Sigstore OIDC)
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: "**/go.sum"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
