@@ -14,20 +14,16 @@ Thumbs.db
 operator.key
 
 # Go
+/bin/
+/dist/
 /agent/dist/
 /agent/bin/
 *.test
 *.out
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.coverage
-htmlcov/
+# The built SPA is copied here by `make web`; only the placeholder is committed.
+/server/internal/webui/dist/*
+!/server/internal/webui/dist/index.html
 
 # Web
 node_modules/
