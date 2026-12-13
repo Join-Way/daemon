@@ -3,7 +3,7 @@
 #   cp deploy/.env.example deploy/.env   # then fill in the secrets
 #   docker compose -f deploy/docker-compose.yml up -d --build
 #
-# The server listens on 127.0.0.1:8000. Put it behind the HTTPS reverse proxy
+# The server listens on 127.0.0.1:8080. Put it behind the HTTPS reverse proxy
 # you already run (Caddy, nginx, Traefik): agents refuse plain http to a
 # non-loopback server, because their tokens would travel in clear text.
 name: daemon
@@ -29,6 +29,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     image: daemon-server:local
+    # Migrations run on startup (DAEMON_AUTO_MIGRATE=true by default). To run
+    # them by hand: docker compose run --rm server migrate status
     restart: unless-stopped
     depends_on:
       postgres:
@@ -41,11 +43,13 @@ services:
       DAEMON_TELEGRAM_BOT_TOKEN: ${DAEMON_TELEGRAM_BOT_TOKEN:-}
       DAEMON_TELEGRAM_CHAT_ID: ${DAEMON_TELEGRAM_CHAT_ID:-}
       DAEMON_ALERT_LANGUAGE: ${DAEMON_ALERT_LANGUAGE:-en}
-      # The reverse proxy's address as seen from this container, so client IPs
-      # in logs come from X-Forwarded-For. Docker's bridge gateway by default.
-      DAEMON_FORWARDED_ALLOW_IPS: ${DAEMON_FORWARDED_ALLOW_IPS:-172.16.0.0/12}
+      DAEMON_API_DOCS: ${DAEMON_API_DOCS:-true}
+    # The image is read-only and runs as an unprivileged user.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports:
-      - "${DAEMON_BIND:-127.0.0.1:8000}:8000"
+      - "${DAEMON_BIND:-127.0.0.1:8080}:8080"
 
 volumes:
   pgdata:

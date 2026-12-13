@@ -1,0 +1,76 @@
+# Releases daemon-agent and daemon-server: static Linux binaries, checksums,
+# an SBOM per archive and a keyless cosign signature over the checksums.
+#
+#   goreleaser release --snapshot --clean    # local dry run (needs Node for the web UI)
+#
+# The release job needs goreleaser v2, Node 24, syft and cosign, and
+# `id-token: write` for keyless signing.
+version: 2
+project_name: daemon
+
+before:
+  hooks:
+    # The server embeds the SPA (go:embed), so build and copy it first.
+    - sh -c "cd web && npm ci --no-audit --no-fund && npm run build"
+    - sh -c "git clean -fdX -- server/internal/webui/dist && cp -R web/dist/. server/internal/webui/dist/"
+
+builds:
+  - id: daemon-agent
+    dir: agent
+    main: ./cmd/daemon-agent
+    binary: daemon-agent
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+  - id: daemon-server
+    dir: server
+    main: ./cmd/daemon-server
+    binary: daemon-server
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: daemon-agent
+    ids: [daemon-agent]
+    formats: [tar.gz]
+    name_template: "daemon-agent_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # The installer and the unit come with the agent.
+    files:
+      - deploy/install.sh
+      - src: agent/LICENSE*
+        strip_parent: true
+
+  - id: daemon-server
+    ids: [daemon-server]
+    formats: [tar.gz]
+    name_template: "daemon-server_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - src: server/LICENSE*
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+
+changelog:
+  # release-please writes the changelog.
+  disable: true
+
+release:
+  draft: true

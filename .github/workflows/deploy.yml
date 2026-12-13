@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: shellcheck deploy/install.sh deploy/docker-entrypoint.sh scripts/e2e.sh
+      - run: shellcheck deploy/install.sh scripts/e2e.sh
 
   unit-hardening:
     # The agent unit's exposure score must not regress (see docs/threat-model.md).
@@ -31,19 +31,23 @@ jobs:
       - uses: actions/checkout@v5
       - name: build the server image
         run: docker build -f deploy/Dockerfile -t daemon-server:ci .
-      - name: image serves the SPA and health check after migrations
+      - name: image serves the SPA, the spec and the docs after migrations
         run: |
           docker network create daemon-ci
           docker run -d --name pg --network daemon-ci \
             -e POSTGRES_USER=daemon -e POSTGRES_PASSWORD=daemon -e POSTGRES_DB=daemon postgres:17
           for i in $(seq 1 30); do docker exec pg pg_isready -U daemon && break; sleep 1; done
-          docker run -d --name server --network daemon-ci -p 127.0.0.1:8000:8000 \
+          docker run -d --name server --network daemon-ci -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
             -e DAEMON_DATABASE_URL=postgresql://daemon:daemon@pg:5432/daemon \
             -e DAEMON_ENROLL_TOKEN=ci-enroll-token-0123456789 \
             -e DAEMON_ADMIN_TOKEN=ci-admin-token-0123456789 \
             daemon-server:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:8000/healthz
-          curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="root">'
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:8080/openapi.yaml | grep -q 'operationId: heartbeat'
+          curl -fsS http://127.0.0.1:8080/docs/ | grep -q 'swagger-ui-bundle.js'
+          curl -fsS -o /dev/null http://127.0.0.1:8080/docs/swagger-ui-bundle.js
+          docker exec server /daemon-server healthcheck
       - if: failure()
         run: docker logs server || true
