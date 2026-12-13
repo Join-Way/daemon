@@ -1,8 +1,11 @@
 # daemon-server image: the web UI embedded in one static binary, on distroless.
 # Build from the repository root:  docker build -f deploy/Dockerfile .
+# Multi-arch: the build stages run on the build host and cross-compile, so
+#   docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .
+# needs no emulation.
 
 # --- web: static SPA build (+ Swagger UI for /docs) ------------------------------
-FROM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -10,8 +13,9 @@ COPY web/ ./
 RUN npm run build
 
 # --- server: static Go binary with the SPA embedded ------------------------------
-FROM golang:1.26-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS server
 ARG VERSION=dev
+ARG TARGETOS TARGETARCH
 # The server module alone (it reaches protocol/ through its replace directive);
 # go.work would also want agent/, which the image does not need.
 ENV GOWORK=off
@@ -23,7 +27,7 @@ RUN cd server && go mod download
 COPY protocol/ protocol/
 COPY server/ server/
 COPY --from=web /src/web/dist/ server/internal/webui/dist/
-RUN cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+RUN cd server && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
         -o /out/daemon-server ./cmd/daemon-server
 
 # --- runtime: no shell, no package manager, uid 65532 -----------------------------

@@ -4,8 +4,25 @@
 
 ```sh
 cp deploy/.env.example deploy/.env      # fill in three secrets: openssl rand -base64 32
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml up -d
 curl http://127.0.0.1:8080/healthz      # {"status":"ok"}
+```
+
+This runs the released image `ghcr.io/join-way/daemon-server`. Set
+`DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
+upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
+To build the image from a checkout instead:
+
+```sh
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
+```
+
+The image is signed. To check it before running it:
+
+```sh
+cosign verify ghcr.io/join-way/daemon-server:0.1.0 \
+    --certificate-identity-regexp '^https://github\.com/Join-Way/daemon/\.github/workflows/release\.yml@refs/tags/v' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 The server applies database migrations on every start
@@ -38,8 +55,21 @@ host stays read-only for good. See [ADR-0001](../docs/adr/0001-architecture.md).
 
 ## 3. Agent, on each server
 
-Copy the `daemon-agent` binary for the host's architecture and
-`deploy/install.sh` to the host, then run:
+Each [release](https://github.com/Join-Way/daemon/releases) has
+`daemon-agent_<version>_linux_<amd64|arm64>.tar.gz` with the binary and
+`install.sh`, plus `checksums.txt` and its cosign signature. Download the
+archive for the host's architecture, `checksums.txt` and
+`checksums.txt.sigstore.json`, then check them before installing:
+
+```sh
+cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+    --certificate-identity-regexp '^https://github\.com/Join-Way/daemon/\.github/workflows/release\.yml@refs/tags/v' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing -c checksums.txt
+tar xzf daemon-agent_*_linux_amd64.tar.gz
+```
+
+Then, on the host:
 
 ```sh
 sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \

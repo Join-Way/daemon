@@ -44,7 +44,8 @@ archives:
     name_template: "daemon-agent_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     # The installer and the unit come with the agent.
     files:
-      - deploy/install.sh
+      - src: deploy/install.sh
+        strip_parent: true
       - src: agent/LICENSE*
         strip_parent: true
 
