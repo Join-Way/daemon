@@ -1,24 +1,47 @@
 # Deploying daemon
 
-## 1. Control plane: two containers
+## 1. Control plane: one binary + PostgreSQL
 
 ```sh
 cp deploy/.env.example deploy/.env      # fill in three secrets: openssl rand -base64 32
 docker compose -f deploy/docker-compose.yml up -d --build
-curl http://127.0.0.1:8000/healthz      # {"status":"ok"}
+curl http://127.0.0.1:8080/healthz      # {"status":"ok"}
 ```
 
-The server applies database migrations on every start and serves the web UI
-at `/`. It listens on `127.0.0.1:8000`. Publish it through the HTTPS reverse
-proxy you already run, for example with Caddy:
+The server applies database migrations on every start
+(`DAEMON_AUTO_MIGRATE=false` to turn that off and run
+`docker compose run --rm server migrate up` yourself) and serves the web UI at
+`/`, the API spec at `/openapi.yaml` and interactive API docs at `/docs`
+(`DAEMON_API_DOCS=false` hides them). It listens on `127.0.0.1:8080`. Publish
+it through the HTTPS reverse proxy you already run, for example with Caddy:
 
 ```
 daemon.example.com {
-    reverse_proxy 127.0.0.1:8000
+    reverse_proxy 127.0.0.1:8080
 }
 ```
 
 Sign in to the dashboard with `DAEMON_ADMIN_TOKEN`.
+
+Without Docker, run the `daemon-server` release binary with the same
+`DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+
+### Upgrading from the Python server
+
+Pull, then `docker compose up -d --build` as usual. On first start the Go
+server takes over the existing database in one transaction: data, agents and
+their tokens are kept, and enrolled agents keep working without
+re-enrollment. The database must be at the last Python migration; if it is
+not, the server refuses to start and says so (nothing is changed).
+
+Two things to check:
+
+- The container port is now 8080 and the compose file publishes
+  `127.0.0.1:8080`. Either point the reverse proxy there or set
+  `DAEMON_BIND=127.0.0.1:8000` in `deploy/.env`.
+- `DAEMON_FORWARDED_ALLOW_IPS` is gone; you can remove it from `.env`.
+
+Details: [ADR-0003](../docs/adr/0003-go-server.md).
 
 ## 2. Operator key, once per operator, on your own machine
 
