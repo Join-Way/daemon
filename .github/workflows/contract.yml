@@ -22,9 +22,19 @@ jobs:
         run: |
           uv sync --locked
           uv run python -m scripts.export_openapi
-      - name: fail if the committed contract is stale
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: regenerate web/src/api/schema.d.ts
+        working-directory: web
         run: |
-          git diff --exit-code -- api/ || {
-            echo "::error::api/openapi.json is stale. Run: cd server && uv run python -m scripts.export_openapi"
+          npm ci
+          npm run gen:api
+      - name: fail if the committed contract or web types are stale
+        run: |
+          git diff --exit-code -- api/ web/src/api/schema.d.ts || {
+            echo "::error::Contract is stale. Run: (cd server && uv run python -m scripts.export_openapi) && (cd web && npm run gen:api)"
             exit 1
           }

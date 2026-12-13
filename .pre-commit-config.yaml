@@ -1,4 +1,7 @@
 # Install once: `uv tool install pre-commit && pre-commit install`
+# Generated files are checked by the contract CI job; hooks must not rewrite them.
+exclude: ^(api/openapi\.json|web/src/api/schema\.d\.ts)$
+
 repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.28.0
