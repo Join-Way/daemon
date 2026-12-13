@@ -1,0 +1,33 @@
+name: release-please
+
+# Keeps a release pull request open with the next version and CHANGELOG.md.
+# Merging it creates the tag and a draft release; release.yml then builds the
+# files into that draft. See "Releasing" in README.md.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release branch, tag and draft release
+      pull-requests: write # the release pull request
+      issues: write # its labels
+      actions: write # dispatch release.yml
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5.0.2
+      - name: build the release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

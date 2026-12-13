@@ -62,4 +62,25 @@ cd web && npm run dev                            # UI with hot reload, proxies /
 
 Without `make`, the commands in the `Makefile` work as they are in Git Bash.
 
+## Releasing
+
+[release-please](https://github.com/googleapis/release-please) reads the
+[Conventional Commits](https://www.conventionalcommits.org/) on `main` and
+keeps a release pull request open with the next version and `CHANGELOG.md`.
+
+1. Merge the release pull request. This creates the tag and a draft release,
+   and starts the `release` workflow on the tag.
+2. Wait for the workflow to attach the binaries, SBOMs and signature to the
+   draft and to push the server image.
+3. Check the draft and press **Publish**. Do not create a new release by hand:
+   it would have no files.
+
+Only `feat`, `fix` and breaking changes (`!`) lead to a new version. A commit
+without a conventional prefix is ignored, so give squash-merged pull requests a
+conventional title. Checks may not start by themselves on the release pull
+request; close and reopen it to run them.
+
+Repository setting needed once: **Settings → Actions → General → Allow GitHub
+Actions to create and approve pull requests**.
+
 Contributor and agent guidelines are in [AGENTS.md](AGENTS.md).

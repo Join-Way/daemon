@@ -75,3 +75,6 @@ changelog:
 
 release:
   draft: true
+  # release-please has already made the draft, with its notes: add the files to
+  # it instead of creating a second release for the same tag.
+  use_existing_draft: true
