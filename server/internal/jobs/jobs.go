@@ -31,6 +31,7 @@ const (
 	EveryEnqueueChecks = 5 * time.Second
 	EveryEvaluate      = 15 * time.Second
 	EveryDeliver       = 5 * time.Second
+	EveryRollup        = 5 * time.Minute
 	EveryRetention     = time.Hour
 )
 
@@ -73,6 +74,7 @@ func NewClient(d Deps) (*river.Client[pgx.Tx], error) {
 	river.AddWorker(workers, &checkSiteWorker{d: d})
 	river.AddWorker(workers, &evaluateAlertsWorker{d: d})
 	river.AddWorker(workers, &deliverNotificationsWorker{d: d})
+	river.AddWorker(workers, &rollupWorker{d: d})
 	river.AddWorker(workers, &retentionWorker{d: d})
 
 	periodic := func(every time.Duration, args river.JobArgs) *river.PeriodicJob {
@@ -93,6 +95,7 @@ func NewClient(d Deps) (*river.Client[pgx.Tx], error) {
 			periodic(EveryEnqueueChecks, EnqueueChecksArgs{}),
 			periodic(EveryEvaluate, EvaluateAlertsArgs{}),
 			periodic(EveryDeliver, DeliverNotificationsArgs{}),
+			periodic(EveryRollup, RollupArgs{}),
 			periodic(EveryRetention, RetentionArgs{}),
 		},
 		// Frequent periodic jobs would fill river_job; keep finished ones briefly.
@@ -209,6 +212,26 @@ type deliverNotificationsWorker struct {
 
 func (w *deliverNotificationsWorker) Work(ctx context.Context, _ *river.Job[DeliverNotificationsArgs]) error {
 	_, err := alerts.Deliver(ctx, w.d.Pool, w.d.Sender, w.d.Config.AlertLanguage, w.d.Now().UTC(), notificationsBatch, w.d.Log)
+	return err
+}
+
+// --- rollups ------------------------------------------------------------------
+
+// RollupArgs rolls closed heartbeat buckets up into metrics_5m and metrics_1h.
+type RollupArgs struct{}
+
+func (RollupArgs) Kind() string                 { return "rollup_metrics" }
+func (RollupArgs) InsertOpts() river.InsertOpts { return periodicOpts(EveryRollup) }
+
+type rollupWorker struct {
+	river.WorkerDefaults[RollupArgs]
+	d Deps
+}
+
+func (w *rollupWorker) Timeout(*river.Job[RollupArgs]) time.Duration { return 10 * time.Minute }
+
+func (w *rollupWorker) Work(ctx context.Context, _ *river.Job[RollupArgs]) error {
+	_, err := RunRollups(ctx, w.d.Pool, w.d.Now().UTC())
 	return err
 }
 
