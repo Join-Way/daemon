@@ -44,6 +44,12 @@ services:
       DAEMON_TELEGRAM_CHAT_ID: ${DAEMON_TELEGRAM_CHAT_ID:-}
       DAEMON_ALERT_LANGUAGE: ${DAEMON_ALERT_LANGUAGE:-en}
       DAEMON_API_DOCS: ${DAEMON_API_DOCS:-true}
+      # Alert thresholds (deploy/README.md, "Telegram alerts").
+      DAEMON_CHECK_FAILURES_TO_DOWN: ${DAEMON_CHECK_FAILURES_TO_DOWN:-2}
+      DAEMON_CERT_WARN_DAYS: ${DAEMON_CERT_WARN_DAYS:-14}
+      DAEMON_DOMAIN_WARN_DAYS: ${DAEMON_DOMAIN_WARN_DAYS:-30}
+      DAEMON_SECURITY_UPDATE_WARN_DAYS: ${DAEMON_SECURITY_UPDATE_WARN_DAYS:-3}
+      DAEMON_REBOOT_WARN_DAYS: ${DAEMON_REBOOT_WARN_DAYS:-7}
     # The image is read-only and runs as an unprivileged user.
     read_only: true
     cap_drop: [ALL]
