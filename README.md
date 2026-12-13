@@ -14,32 +14,52 @@
 ## How it works
 
 A small Go agent on each server makes outbound HTTPS calls to the control
-plane (FastAPI + PostgreSQL), which also serves the web UI. Monitored servers
+plane, a single Go binary with the web UI embedded, backed by PostgreSQL. Monitored servers
 open no ports, and the platform stores no SSH keys. Anything that changes a
 server must be signed with an operator key that is pinned on the host and
-never held by the platform. See [ADR-0001](docs/adr/0001-architecture.md).
+never held by the platform. See [ADR-0001](docs/adr/0001-architecture.md)
+and [ADR-0003](docs/adr/0003-go-server.md).
 
 ## Repository layout
 
 | Path | What | License |
 |---|---|---|
+| `api/openapi.yaml` | The HTTP contract, hand-written; everything else is generated from it | — |
+| `protocol/` | Go wire types shared by agent and server (generated) | Apache-2.0 |
 | `agent/` | Go agent (`daemon-agent`) | Apache-2.0 |
-| `server/` | FastAPI control plane (uv project) | AGPL-3.0 |
-| `web/` | React + Vite SPA | AGPL-3.0 |
-| `api/` | Generated OpenAPI contract | — |
+| `server/` | Go control plane (`daemon-server`) | AGPL-3.0 |
+| `web/` | React + Vite SPA, embedded in the server binary | AGPL-3.0 |
 | `deploy/` | Compose file, Dockerfile, systemd unit, installer | — |
 | `docs/adr/` | Architecture decision records | — |
 
 ## Development
 
-Requirements: Go (see `agent/go.mod`), [uv](https://docs.astral.sh/uv/), Node 24, Docker.
+Requirements: Go (see `server/go.mod`), Node 24, Docker (PostgreSQL for
+tests, sqlc for code generation). `go.work` ties the three Go modules together.
 
 ```sh
-uv tool install pre-commit && pre-commit install   # gitleaks, formatters
+pipx install pre-commit && pre-commit install   # gitleaks, formatters
 
-cd agent  && go test ./...
-cd server && uv sync && uv run pytest
-cd web    && npm ci && npm run build
+# PostgreSQL for the server tests (each test gets its own schema)
+docker run -d --name daemon-pg -e POSTGRES_USER=daemon -e POSTGRES_PASSWORD=daemon \
+    -e POSTGRES_DB=daemon_test -p 5432:5432 postgres:17
+export TEST_DATABASE_URL=postgresql://daemon:daemon@localhost:5432/daemon_test
+
+make test        # agent, protocol, server (DB tests skip without TEST_DATABASE_URL)
+make lint
+make generate    # after editing api/openapi.yaml or server/internal/db/queries/*.sql
+make build       # web + static binaries in bin/
 ```
+
+Run the server locally (the web UI is a placeholder until `make web`):
+
+```sh
+export DAEMON_DATABASE_URL=postgresql://daemon:daemon@localhost:5432/daemon \
+       DAEMON_ENROLL_TOKEN=$(openssl rand -hex 16) DAEMON_ADMIN_TOKEN=$(openssl rand -hex 16)
+cd server && go run ./cmd/daemon-server          # http://localhost:8080, API docs at /docs
+cd web && npm run dev                            # UI with hot reload, proxies /api to :8080
+```
+
+Without `make`, the commands in the `Makefile` work as they are in Git Bash.
 
 Contributor and agent guidelines are in [AGENTS.md](AGENTS.md).
