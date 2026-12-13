@@ -170,6 +170,13 @@ func (r *runner) tick(ctx context.Context) error {
 			wire := client.Packages(pkgs)
 			req.Packages = &wire
 		}
+		// Pending updates and the reboot state travel with the inventory.
+		if rep := c.Updates(ctx, pkgs); rep != nil {
+			if rep.Error != "" {
+				r.log.Warn("pending updates unavailable", "manager", rep.Manager, "err", rep.Error)
+			}
+			req.Updates = client.Updates(rep)
+		}
 	}
 
 	if err := r.api.Heartbeat(ctx, r.st.AgentToken, req); err != nil {
