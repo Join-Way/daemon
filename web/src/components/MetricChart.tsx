@@ -158,9 +158,7 @@ export function MetricChart({
                       ].join(" ")}
                     />
                   )}
-                  {run.length === 1 ? (
-                    <circle cx={x(first.t)} cy={y(first.avg)} r="2" className="metric-dot" />
-                  ) : (
+                  {run.length > 1 && (
                     <polyline
                       className="metric-line"
                       fill="none"
@@ -195,6 +193,20 @@ export function MetricChart({
             />
           )}
         </svg>
+        {runs
+          .filter((run) => run.length === 1)
+          .map(([d]) =>
+            d ? (
+              // A lone point has no line to show it; an HTML dot keeps it round
+              // and 8px wide although the SVG is stretched.
+              <span
+                key={d.t}
+                aria-hidden
+                className="metric-dot pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                style={{ left: `${(x(d.t) / W) * 100}%`, top: `${(y(d.avg) / H) * 100}%` }}
+              />
+            ) : null,
+          )}
         {reference && reference.value <= top && (
           <span
             className={`text-muted-foreground bg-card absolute right-0 px-1 text-[10px] ${

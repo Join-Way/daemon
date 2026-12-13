@@ -130,11 +130,9 @@
 }
 
 /* Metric charts: one series per chart, so one hue; stepped separately for dark. */
-.metric-chart {
+.metric-chart,
+.metric-dot {
   --series-1: #257de0;
-}
-.dark .metric-chart {
-  --series-1: #338ced;
 }
 .metric-line {
   stroke: var(--series-1);
@@ -147,5 +145,10 @@
   opacity: 0.15;
 }
 .metric-dot {
-  fill: var(--series-1);
+  background: var(--series-1);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.dark .metric-chart,
+.dark .metric-dot {
+  --series-1: #338ced;
 }
