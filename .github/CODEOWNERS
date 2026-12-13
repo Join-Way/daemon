@@ -1,0 +1,27 @@
+# Paths that need a careful, line-by-line human review (AGENTS.md, "AI writes,
+# humans review"). Generated files are reviewed through their inputs.
+#
+# TODO(maintainers): replace @join-way/maintainers with the real team handle;
+# GitHub ignores owners it cannot resolve.
+
+# Wire format, and later task signing.
+/protocol/                      @join-way/maintainers
+/api/openapi.yaml               @join-way/maintainers
+
+# Tokens, hashing, the auth gate.
+/server/internal/auth/          @join-way/maintainers
+/server/internal/api/gate.go    @join-way/maintainers
+/server/internal/config/        @join-way/maintainers
+
+# Agent identity and pinned operator keys (file permissions, trust anchors).
+/agent/internal/state/          @join-way/maintainers
+/agent/internal/keys/           @join-way/maintainers
+/agent/internal/atomicfile/     @join-way/maintainers
+
+# Schema changes and the adoption of Python-era databases.
+/server/internal/db/migrations/ @join-way/maintainers
+/server/internal/db/adopt.go    @join-way/maintainers
+
+# systemd unit, install script, container image.
+/deploy/                        @join-way/maintainers
+/.github/                       @join-way/maintainers
