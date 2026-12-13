@@ -257,3 +257,19 @@ async def test_list_is_sorted_by_hostname(client: AsyncClient) -> None:
         await register(client, name)
     hostnames = [a["hostname"] for a in await list_agents(client)]
     assert hostnames == ["app-1", "app-2", "db-1"]
+
+
+async def test_dashboard_tolerates_old_metrics_json(client: AsyncClient, app: FastAPI) -> None:
+    """last_metrics is stored JSON; a key dropped from the schema must not break the list."""
+    agent_id, token = await register(client)
+    await heartbeat(client, token)
+    async with app.state.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE agents SET last_metrics = last_metrics || '{\"retired_metric\": 1}' "
+                "WHERE id = :id"
+            ),
+            {"id": uuid.UUID(agent_id)},
+        )
+    [agent] = await list_agents(client)
+    assert agent["last_metrics"]["cpu_count"] == 4
