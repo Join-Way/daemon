@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { type AgentSummary, api, UnauthorizedError } from "@/api/client";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import { LoginForm } from "@/components/LoginForm";
+import { ServerPage } from "@/components/ServerPage";
 import { ServerTable } from "@/components/ServerTable";
 import { SitesPanel } from "@/components/SitesPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatAgo } from "@/lib/format";
+import { useRoute } from "@/lib/route";
 import { useAdminToken } from "@/lib/token";
 
 const REFRESH_MS = 10_000;
@@ -23,34 +25,11 @@ function useNow(): number {
   return now;
 }
 
-const TABS = ["servers", "sites", "alerts"] as const;
-type Tab = (typeof TABS)[number];
-
-function tabFromHash(): Tab {
-  const hash = window.location.hash.slice(1);
-  return (TABS as readonly string[]).includes(hash) ? (hash as Tab) : "servers";
-}
-
-/** The active tab, kept in location.hash so it survives reloads and can be linked. */
-function useHashTab(): [Tab, (tab: string) => void] {
-  const [tab, setTab] = useState<Tab>(tabFromHash);
-  useEffect(() => {
-    const onHash = () => setTab(tabFromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-  const select = (next: string) => {
-    window.history.replaceState(null, "", `#${next}`);
-    setTab(tabFromHash());
-  };
-  return [tab, select];
-}
-
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
 
 function Dashboard({ token, onLogout }: { token: string; onLogout: () => void }) {
   const now = useNow();
-  const [tab, setTab] = useHashTab();
+  const [route, setTab] = useRoute();
   const queryClient = useQueryClient();
   const common = { refetchInterval: REFRESH_MS, retry } as const;
   const agents = useQuery({
@@ -118,33 +97,37 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         </div>
       </header>
 
-      <Tabs value={tab} onValueChange={setTab} className="gap-4">
-        <TabsList>
-          <TabsTrigger value="servers">Servers</TabsTrigger>
-          <TabsTrigger value="sites">Sites</TabsTrigger>
-          <TabsTrigger value="alerts" className="gap-1.5">
-            Alerts
-            {alertList.length > 0 && (
-              <Badge variant={critical > 0 ? "destructive" : "outline"}>{alertList.length}</Badge>
+      {route.view === "server" ? (
+        <ServerPage token={token} id={route.id} now={now} />
+      ) : (
+        <Tabs value={route.tab} onValueChange={setTab} className="gap-4">
+          <TabsList>
+            <TabsTrigger value="servers">Servers</TabsTrigger>
+            <TabsTrigger value="sites">Sites</TabsTrigger>
+            <TabsTrigger value="alerts" className="gap-1.5">
+              Alerts
+              {alertList.length > 0 && (
+                <Badge variant={critical > 0 ? "destructive" : "outline"}>{alertList.length}</Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="servers">
+            {agents.data && <ServerTable agents={agentList} now={now} onRemove={confirmRemove} />}
+          </TabsContent>
+          <TabsContent value="sites">
+            {checks.data && <SitesPanel token={token} checks={checkList} now={now} />}
+          </TabsContent>
+          <TabsContent value="alerts">
+            {alerts.data && (
+              <AlertsPanel
+                alerts={alertList}
+                telegramEnabled={alerts.data.telegram_enabled}
+                now={now}
+              />
             )}
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="servers">
-          {agents.data && <ServerTable agents={agentList} now={now} onRemove={confirmRemove} />}
-        </TabsContent>
-        <TabsContent value="sites">
-          {checks.data && <SitesPanel token={token} checks={checkList} now={now} />}
-        </TabsContent>
-        <TabsContent value="alerts">
-          {alerts.data && (
-            <AlertsPanel
-              alerts={alertList}
-              telegramEnabled={alerts.data.telegram_enabled}
-              now={now}
-            />
-          )}
-        </TabsContent>
-      </Tabs>
+          </TabsContent>
+        </Tabs>
+      )}
     </div>
   );
 }
