@@ -187,6 +187,65 @@ A stopped Docker, a full disk or a broken network do the same.
 A single host still warns you about expiring certificates and domains, which is
 useful on its own. It cannot report its own death.
 
+## Protect the dashboard
+
+The dashboard is public as soon as Caddy serves it, and one token opens it.
+
+- **HTTPS only.** Keep the server on `127.0.0.1:8080` (the default
+  `DAEMON_BIND`) so that Caddy is the only way in.
+- **A long random token.** `DAEMON_ADMIN_TOKEN` from `openssl rand -hex 32`,
+  different from the enrollment token. To rotate it, change `deploy/.env` and
+  run `docker compose … up -d`. There is no login rate limit yet, so do not
+  pick a memorable one.
+- **Hide the API docs** if you do not use them: `DAEMON_API_DOCS=false`.
+- **Restrict who can reach it,** with one of the two options below.
+
+Agents and your external uptime check have no way to sign in at a gateway, so
+these paths must stay reachable from anywhere. The agent paths check their own
+tokens; `/healthz` reveals only whether the server is up.
+
+```
+/api/v1/agents/register
+/api/v1/agents/heartbeat
+/api/v1/agents/tasks
+/healthz
+```
+
+Do not open `/api/v1/agents*`: the list and delete endpoints are admin ones.
+
+### Option A: IP allowlist in Caddy
+
+For a fixed office or VPN address. Replace the example addresses with yours,
+including IPv6 ones if the domain has an `AAAA` record:
+
+```
+monitor.example.com {
+    @blocked {
+        not remote_ip 203.0.113.7 2001:db8::/48
+        not path /api/v1/agents/register /api/v1/agents/heartbeat /api/v1/agents/tasks /healthz
+    }
+    respond @blocked 403
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Check it from a phone on mobile data: `/` must answer 403 and `/healthz` 200.
+
+### Option B: Cloudflare Access
+
+For people without a fixed address. The domain must be proxied through
+Cloudflare (orange cloud) with SSL/TLS mode **Full (strict)**.
+
+1. In Zero Trust, add a self-hosted application for `monitor.example.com` and
+   allow only your team's e-mail addresses.
+2. Add a second application (or one per path) for the four paths above with a
+   **Bypass** policy for everyone. Without it agents stop reporting.
+3. In the server's firewall, accept ports 80 and 443 only from
+   [Cloudflare's address ranges](https://www.cloudflare.com/ips/). Otherwise
+   anyone who finds the host's IP address goes around Access.
+
+Access is a second lock: you still sign in with `DAEMON_ADMIN_TOKEN`.
+
 ## What the agent can access
 
 See [docs/threat-model.md](../docs/threat-model.md).
