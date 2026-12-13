@@ -1,7 +1,7 @@
-# daemon-server image: builds the web UI, then serves it from the FastAPI app.
+# daemon-server image: the web UI embedded in one static binary, on distroless.
 # Build from the repository root:  docker build -f deploy/Dockerfile .
 
-# --- web: static SPA build ------------------------------------------------------
+# --- web: static SPA build (+ Swagger UI for /docs) ------------------------------
 FROM node:24-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -9,34 +9,28 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
-# --- server: Python app with locked dependencies ---------------------------------
-FROM python:3.13-slim AS server
-COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/uv
+# --- server: static Go binary with the SPA embedded ------------------------------
+FROM golang:1.26-alpine AS server
+ARG VERSION=dev
+# The server module alone (it reaches protocol/ through its replace directive);
+# go.work would also want agent/, which the image does not need.
+ENV GOWORK=off
+WORKDIR /src
+# Module files first, so dependency downloads are cached between builds.
+COPY protocol/go.mod protocol/
+COPY server/go.mod server/go.sum server/
+RUN cd server && go mod download
+COPY protocol/ protocol/
+COPY server/ server/
+COPY --from=web /src/web/dist/ server/internal/webui/dist/
+RUN cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+        -o /out/daemon-server ./cmd/daemon-server
 
-ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never \
-    UV_PROJECT_ENVIRONMENT=/app/.venv \
-    PYTHONUNBUFFERED=1
-
-WORKDIR /app
-COPY server/pyproject.toml server/uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
-
-COPY server/app ./app
-COPY server/migrations ./migrations
-COPY server/alembic.ini ./
-COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY --from=web /src/web/dist ./static
-
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin daemon-server \
-    && chmod 0755 /usr/local/bin/docker-entrypoint.sh
-
-ENV PATH="/app/.venv/bin:$PATH" \
-    DAEMON_STATIC_DIR=/app/static
-
-USER daemon-server
-EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+# --- runtime: no shell, no package manager, uid 65532 -----------------------------
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=server /out/daemon-server /daemon-server
+USER nonroot:nonroot
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["/daemon-server", "healthcheck"]
+ENTRYPOINT ["/daemon-server"]
+CMD ["serve"]
