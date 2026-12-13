@@ -1,4 +1,4 @@
-import type { components } from "./schema";
+import type { components, paths } from "./schema";
 
 type Schemas = components["schemas"];
 export type AgentSummary = Schemas["AgentSummary"];
@@ -8,6 +8,17 @@ export type CheckList = Schemas["CheckList"];
 export type CheckCreate = Schemas["CheckCreate"];
 export type AlertOut = Schemas["AlertOut"];
 export type AlertList = Schemas["AlertList"];
+export type AgentDetail = Schemas["AgentDetail"];
+export type UpdateStatus = Schemas["UpdateStatus"];
+export type PackageUpdateOut = Schemas["PackageUpdateOut"];
+export type PackageList = Schemas["PackageList"];
+export type InventoryEvent = Schemas["InventoryEvent"];
+export type InventoryEventList = Schemas["InventoryEventList"];
+export type MetricSeries = Schemas["MetricSeries"];
+export type MetricPoint = Schemas["MetricPoint"];
+export type MetricRange = NonNullable<
+  NonNullable<paths["/api/v1/agents/{agent_id}/metrics"]["get"]["parameters"]["query"]>["range"]
+>;
 
 /** The admin token was rejected; the UI returns to the login screen. */
 export class UnauthorizedError extends Error {
@@ -63,6 +74,26 @@ async function request<T>(
 export const api = {
   agents: (token: string, signal?: AbortSignal) =>
     request<AgentList>(token, "GET", "/api/v1/agents", undefined, signal),
+  agent: (token: string, id: string, signal?: AbortSignal) =>
+    request<AgentDetail>(token, "GET", `/api/v1/agents/${id}`, undefined, signal),
+  agentPackages: (token: string, id: string, signal?: AbortSignal) =>
+    request<PackageList>(token, "GET", `/api/v1/agents/${id}/packages`, undefined, signal),
+  agentEvents: (token: string, id: string, signal?: AbortSignal) =>
+    request<InventoryEventList>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/inventory-events?limit=200`,
+      undefined,
+      signal,
+    ),
+  agentMetrics: (token: string, id: string, range: MetricRange, signal?: AbortSignal) =>
+    request<MetricSeries>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/metrics?range=${range}`,
+      undefined,
+      signal,
+    ),
   deleteAgent: (token: string, id: string) =>
     request<void>(token, "DELETE", `/api/v1/agents/${id}`),
   checks: (token: string, signal?: AbortSignal) =>
