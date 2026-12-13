@@ -51,7 +51,8 @@ DAEMON_ENROLL_TOKEN="" "$work/daemon-agent$exe" -once \
   -state "$work/state.json" -operator-keys "$work/operator-keys.json"
 
 echo "--- agent is listed"
-agent_id="$("$py" -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_id"])' "$work/state.json")"
+agent_id="$(sed -n 's/.*"agent_id": *"\([^"]*\)".*/\1/p' "$work/state.json")"
+[[ -n "$agent_id" ]] || { echo "no agent_id in state.json"; exit 1; }
 curl -fsS -H "Authorization: Bearer $DAEMON_ADMIN_TOKEN" "$server/api/v1/agents" >"$work/agents.json"
 "$py" - "$work/agents.json" "$agent_id" <<'PY'
 import json, os, sys
