@@ -96,11 +96,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One host with its pending updates and reboot status. */
+        get: operations["getAgent"];
         put?: never;
         post?: never;
         /** Forget an agent. Its token stops working; its alerts are dropped silently. */
         delete: operations["deleteAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agent_id}/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest package inventory of one host, by name. */
+        get: operations["listAgentPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agent_id}/inventory-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Package changes of one host (installed, removed, upgraded), newest first. */
+        get: operations["listInventoryEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -223,6 +258,52 @@ export interface components {
             /** @default  */
             arch: string;
         };
+        /** @description One pending update of an installed (or newly pulled-in) package. */
+        PackageUpdate: {
+            name: string;
+            /** @default  */
+            arch: string;
+            /** @description Installed version; null when the upgrade pulls in a package that is not installed yet. */
+            current_version?: string | null;
+            candidate_version: string;
+            /**
+             * @description Repository or suite, as the package manager names it (for example "Debian-Security:12/stable-security").
+             * @default
+             */
+            origin: string;
+            /**
+             * @description Whether the package manager marks it as a security update. null
+             *     when it cannot tell (apk has no such metadata).
+             */
+            security?: boolean | null;
+        };
+        /**
+         * @description Pending updates as the host's package manager sees them in its local
+         *     metadata, and whether the host needs a reboot. The agent never
+         *     refreshes the metadata (that would change the host), so the list is
+         *     only as fresh as metadata_refreshed_at. Sent together with the
+         *     package inventory.
+         */
+        UpdatesReport: {
+            /** @description For example "apt", "dnf" or "apk". */
+            manager: string;
+            /**
+             * @description Why the updates could not be read. updates is then empty and
+             *     means "unknown", not "up to date".
+             */
+            error?: string | null;
+            /**
+             * Format: date-time
+             * @description Approximate time the package lists were last refreshed (apt-get
+             *     update, dnf makecache, apk update); null when unknown.
+             */
+            metadata_refreshed_at?: string | null;
+            updates: components["schemas"]["PackageUpdate"][];
+            /** @description null when the agent cannot tell on this host. */
+            reboot_required?: boolean | null;
+            /** @description Packages or components that need the reboot, when known. */
+            reboot_reasons?: string[];
+        };
         /**
          * @description What the agent can actually see on its host, detected at runtime, for
          *     example {"auth_logs": "journald", "port_owners": false}. Keys are at most
@@ -251,6 +332,7 @@ export interface components {
              *     as omitted.
              */
             packages?: components["schemas"]["Package"][] | null;
+            updates?: components["schemas"]["UpdatesReport"];
         };
         /**
          * @description A unit of work for the agent. Mutating kinds carry an operator-signed
@@ -309,10 +391,80 @@ export interface components {
             package_count: number | null;
             /** Format: date-time */
             packages_updated_at: string | null;
+            /** @description Pending updates; null until the agent reported them once. */
+            update_count: number | null;
+            security_update_count: number | null;
+            /** @description Updates whose major version changes (see PackageUpdateOut.major). */
+            major_update_count: number | null;
+            reboot_required: boolean | null;
         };
         AgentList: {
             agents: components["schemas"]["AgentSummary"][];
             offline_after_seconds: number;
+        };
+        PackageUpdateOut: {
+            name: string;
+            arch: string;
+            current_version: string | null;
+            candidate_version: string;
+            origin: string;
+            security: boolean | null;
+            /**
+             * @description The leading version number goes up (for 0.x, the second one), so
+             *     the update may break APIs or configuration. A heuristic computed
+             *     by the server; calendar versions such as 2024a never count.
+             */
+            major: boolean;
+            /**
+             * Format: date-time
+             * @description When this package first had a pending update; kept while newer candidates arrive.
+             */
+            first_seen_at: string;
+        };
+        UpdateStatus: {
+            manager: string | null;
+            /**
+             * Format: date-time
+             * @description When the agent last reported updates, successfully or not.
+             */
+            checked_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the list below was reported. Older than checked_at when the last check failed.
+             */
+            listed_at: string | null;
+            /** @description Why the last check failed. */
+            error: string | null;
+            /** Format: date-time */
+            metadata_refreshed_at: string | null;
+            reboot_required: boolean | null;
+            /** Format: date-time */
+            reboot_required_since: string | null;
+            reboot_reasons: string[];
+            /** @description Security updates first, then by name. */
+            updates: components["schemas"]["PackageUpdateOut"][];
+        };
+        AgentDetail: {
+            agent: components["schemas"]["AgentSummary"];
+            updates: components["schemas"]["UpdateStatus"];
+        };
+        PackageList: {
+            packages: components["schemas"]["Package"][];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        InventoryEvent: {
+            /** Format: date-time */
+            occurred_at: string;
+            /** @enum {string} */
+            action: "added" | "removed" | "changed";
+            name: string;
+            arch: string;
+            old_version: string | null;
+            new_version: string | null;
+        };
+        InventoryEventList: {
+            events: components["schemas"]["InventoryEvent"][];
         };
         /**
          * @description One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
@@ -578,6 +730,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
     deleteAgent: {
         parameters: {
             query?: never;
@@ -595,6 +772,58 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listAgentPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    listInventoryEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEventList"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];

@@ -106,6 +106,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for InventoryEventAction.
+const (
+	Added   InventoryEventAction = "added"
+	Changed InventoryEventAction = "changed"
+	Removed InventoryEventAction = "removed"
+)
+
+// Valid indicates whether the value is a known member of the InventoryEventAction enum.
+func (e InventoryEventAction) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Changed:
+		return true
+	case Removed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MetricSeriesSource.
 const (
 	MetricSeriesSourceN1h MetricSeriesSource = "1h"
@@ -160,6 +181,12 @@ func (e GetAgentMetricsParamsRange) Valid() bool {
 	}
 }
 
+// AgentDetail defines model for AgentDetail.
+type AgentDetail struct {
+	Agent   AgentSummary `json:"agent"`
+	Updates UpdateStatus `json:"updates"`
+}
+
 // AgentList defines model for AgentList.
 type AgentList struct {
 	Agents              []AgentSummary `json:"agents"`
@@ -174,17 +201,25 @@ type AgentSummary struct {
 	// Capabilities What the agent can actually see on its host, detected at runtime, for
 	// example {"auth_logs": "journald", "port_owners": false}. Keys are at most
 	// 64 characters.
-	Capabilities      Capabilities       `json:"capabilities"`
-	CreatedAt         time.Time          `json:"created_at"`
-	Hostname          string             `json:"hostname"`
-	Id                string             `json:"id"`
-	Kernel            string             `json:"kernel"`
-	LastMetrics       *LastMetrics       `json:"last_metrics"`
-	LastSeenAt        *time.Time         `json:"last_seen_at"`
-	Os                string             `json:"os"`
-	PackageCount      *int               `json:"package_count"`
-	PackagesUpdatedAt *time.Time         `json:"packages_updated_at"`
-	Status            AgentSummaryStatus `json:"status"`
+	Capabilities Capabilities `json:"capabilities"`
+	CreatedAt    time.Time    `json:"created_at"`
+	Hostname     string       `json:"hostname"`
+	Id           string       `json:"id"`
+	Kernel       string       `json:"kernel"`
+	LastMetrics  *LastMetrics `json:"last_metrics"`
+	LastSeenAt   *time.Time   `json:"last_seen_at"`
+
+	// MajorUpdateCount Updates whose major version changes (see PackageUpdateOut.major).
+	MajorUpdateCount    *int               `json:"major_update_count"`
+	Os                  string             `json:"os"`
+	PackageCount        *int               `json:"package_count"`
+	PackagesUpdatedAt   *time.Time         `json:"packages_updated_at"`
+	RebootRequired      *bool              `json:"reboot_required"`
+	SecurityUpdateCount *int               `json:"security_update_count"`
+	Status              AgentSummaryStatus `json:"status"`
+
+	// UpdateCount Pending updates; null until the agent reported them once.
+	UpdateCount *int `json:"update_count"`
 }
 
 // AgentSummaryStatus defines model for AgentSummary.Status.
@@ -285,6 +320,13 @@ type HeartbeatRequest struct {
 	// interval; omitted otherwise. null is accepted and means the same
 	// as omitted.
 	Packages *[]Package `json:"packages,omitempty"`
+
+	// Updates Pending updates as the host's package manager sees them in its local
+	// metadata, and whether the host needs a reboot. The agent never
+	// refreshes the metadata (that would change the host), so the list is
+	// only as fresh as metadata_refreshed_at. Sent together with the
+	// package inventory.
+	Updates *UpdatesReport `json:"updates,omitempty"`
 }
 
 // HostInfo defines model for HostInfo.
@@ -294,6 +336,24 @@ type HostInfo struct {
 	Hostname     string `json:"hostname"`
 	Kernel       string `json:"kernel"`
 	Os           string `json:"os"`
+}
+
+// InventoryEvent defines model for InventoryEvent.
+type InventoryEvent struct {
+	Action     InventoryEventAction `json:"action"`
+	Arch       string               `json:"arch"`
+	Name       string               `json:"name"`
+	NewVersion *string              `json:"new_version"`
+	OccurredAt time.Time            `json:"occurred_at"`
+	OldVersion *string              `json:"old_version"`
+}
+
+// InventoryEventAction defines model for InventoryEvent.Action.
+type InventoryEventAction string
+
+// InventoryEventList defines model for InventoryEventList.
+type InventoryEventList struct {
+	Events []InventoryEvent `json:"events"`
 }
 
 // LastMetrics The metrics of the latest heartbeat, as stored on the agent row.
@@ -363,6 +423,47 @@ type Package struct {
 	Version string  `json:"version"`
 }
 
+// PackageList defines model for PackageList.
+type PackageList struct {
+	Packages  []Package  `json:"packages"`
+	UpdatedAt *time.Time `json:"updated_at"`
+}
+
+// PackageUpdate One pending update of an installed (or newly pulled-in) package.
+type PackageUpdate struct {
+	Arch             *string `json:"arch,omitempty"`
+	CandidateVersion string  `json:"candidate_version"`
+
+	// CurrentVersion Installed version; null when the upgrade pulls in a package that is not installed yet.
+	CurrentVersion *string `json:"current_version"`
+	Name           string  `json:"name"`
+
+	// Origin Repository or suite, as the package manager names it (for example "Debian-Security:12/stable-security").
+	Origin *string `json:"origin,omitempty"`
+
+	// Security Whether the package manager marks it as a security update. null
+	// when it cannot tell (apk has no such metadata).
+	Security *bool `json:"security"`
+}
+
+// PackageUpdateOut defines model for PackageUpdateOut.
+type PackageUpdateOut struct {
+	Arch             string  `json:"arch"`
+	CandidateVersion string  `json:"candidate_version"`
+	CurrentVersion   *string `json:"current_version"`
+
+	// FirstSeenAt When this package first had a pending update; kept while newer candidates arrive.
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// Major The leading version number goes up (for 0.x, the second one), so
+	// the update may break APIs or configuration. A heuristic computed
+	// by the server; calendar versions such as 2024a never count.
+	Major    bool   `json:"major"`
+	Name     string `json:"name"`
+	Origin   string `json:"origin"`
+	Security *bool  `json:"security"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	EnrollToken string   `json:"enroll_token"`
@@ -394,6 +495,51 @@ type TasksResponse struct {
 	Tasks []Task `json:"tasks"`
 }
 
+// UpdateStatus defines model for UpdateStatus.
+type UpdateStatus struct {
+	// CheckedAt When the agent last reported updates, successfully or not.
+	CheckedAt *time.Time `json:"checked_at"`
+
+	// Error Why the last check failed.
+	Error *string `json:"error"`
+
+	// ListedAt When the list below was reported. Older than checked_at when the last check failed.
+	ListedAt            *time.Time `json:"listed_at"`
+	Manager             *string    `json:"manager"`
+	MetadataRefreshedAt *time.Time `json:"metadata_refreshed_at"`
+	RebootReasons       []string   `json:"reboot_reasons"`
+	RebootRequired      *bool      `json:"reboot_required"`
+	RebootRequiredSince *time.Time `json:"reboot_required_since"`
+
+	// Updates Security updates first, then by name.
+	Updates []PackageUpdateOut `json:"updates"`
+}
+
+// UpdatesReport Pending updates as the host's package manager sees them in its local
+// metadata, and whether the host needs a reboot. The agent never
+// refreshes the metadata (that would change the host), so the list is
+// only as fresh as metadata_refreshed_at. Sent together with the
+// package inventory.
+type UpdatesReport struct {
+	// Error Why the updates could not be read. updates is then empty and
+	// means "unknown", not "up to date".
+	Error *string `json:"error"`
+
+	// Manager For example "apt", "dnf" or "apk".
+	Manager string `json:"manager"`
+
+	// MetadataRefreshedAt Approximate time the package lists were last refreshed (apt-get
+	// update, dnf makecache, apk update); null when unknown.
+	MetadataRefreshedAt *time.Time `json:"metadata_refreshed_at"`
+
+	// RebootReasons Packages or components that need the reboot, when known.
+	RebootReasons *[]string `json:"reboot_reasons,omitempty"`
+
+	// RebootRequired null when the agent cannot tell on this host.
+	RebootRequired *bool           `json:"reboot_required"`
+	Updates        []PackageUpdate `json:"updates"`
+}
+
 // Invalid defines model for Invalid.
 type Invalid = Error
 
@@ -402,6 +548,11 @@ type NotFound = Error
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
+
+// ListInventoryEventsParams defines parameters for ListInventoryEvents.
+type ListInventoryEventsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // GetAgentMetricsParams defines parameters for GetAgentMetrics.
 type GetAgentMetricsParams struct {

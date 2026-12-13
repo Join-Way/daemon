@@ -143,6 +143,11 @@ func (s *Server) Heartbeat(ctx context.Context, req HeartbeatRequestObject) (Hea
 				return err
 			}
 		}
+		if body.Updates != nil {
+			if err := recordUpdates(ctx, q, agentID, *body.Updates, now); err != nil {
+				return err
+			}
+		}
 		return q.InsertHeartbeat(ctx, db.InsertHeartbeatParams{
 			AgentID: agentID, ReceivedAt: now, UptimeSeconds: m.UptimeSeconds, Load1: m.Load1, CpuCount: m.CpuCount,
 			MemTotalBytes: m.MemTotalBytes, MemAvailableBytes: m.MemAvailableBytes,
@@ -206,37 +211,49 @@ func (s *Server) ListAgents(ctx context.Context, _ ListAgentsRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
-	cutoff := s.now().Add(-s.Config.OfflineAfter)
 	out := make([]protocol.AgentSummary, 0, len(rows))
 	for _, a := range rows {
-		status := protocol.Offline
-		if a.LastSeenAt != nil && !a.LastSeenAt.Before(cutoff) {
-			status = protocol.Online
-		}
-		caps := protocol.Capabilities{}
-		if a.Capabilities != nil {
-			if err := json.Unmarshal(a.Capabilities, &caps); err != nil {
-				s.Log.Warn("unreadable capabilities", "agent", a.ID, "error", err)
-			}
-		}
-		var lm *protocol.LastMetrics
-		if a.LastMetrics != nil {
-			// Unknown keys (older server versions) are ignored, not fatal.
-			var v protocol.LastMetrics
-			if err := json.Unmarshal(a.LastMetrics, &v); err == nil {
-				lm = &v
-			} else {
-				s.Log.Warn("unreadable last_metrics", "agent", a.ID, "error", err)
-			}
-		}
-		out = append(out, protocol.AgentSummary{
-			Id: a.ID.String(), Hostname: a.Hostname, Os: a.Os, Kernel: a.Kernel, Arch: a.Arch,
-			AgentVersion: a.AgentVersion, Status: status, CreatedAt: a.CreatedAt.UTC(),
-			LastSeenAt: utcPtr(a.LastSeenAt), LastMetrics: lm, Capabilities: caps,
-			PackageCount: intPtr(a.PackageCount), PackagesUpdatedAt: utcPtr(a.PackagesUpdatedAt),
-		})
+		out = append(out, s.summary(a))
 	}
 	return ListAgents200JSONResponse{Agents: out, OfflineAfterSeconds: int(s.Config.OfflineAfter.Seconds())}, nil
+}
+
+// summary builds the dashboard view of one agent row.
+func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
+	status := protocol.Offline
+	if a.LastSeenAt != nil && !a.LastSeenAt.Before(s.now().Add(-s.Config.OfflineAfter)) {
+		status = protocol.Online
+	}
+	caps := protocol.Capabilities{}
+	if a.Capabilities != nil {
+		if err := json.Unmarshal(a.Capabilities, &caps); err != nil {
+			s.Log.Warn("unreadable capabilities", "agent", a.ID, "error", err)
+		}
+	}
+	var lm *protocol.LastMetrics
+	if a.LastMetrics != nil {
+		// Unknown keys (older server versions) are ignored, not fatal.
+		var v protocol.LastMetrics
+		if err := json.Unmarshal(a.LastMetrics, &v); err == nil {
+			lm = &v
+		} else {
+			s.Log.Warn("unreadable last_metrics", "agent", a.ID, "error", err)
+		}
+	}
+	out := protocol.AgentSummary{
+		Id: a.ID.String(), Hostname: a.Hostname, Os: a.Os, Kernel: a.Kernel, Arch: a.Arch,
+		AgentVersion: a.AgentVersion, Status: status, CreatedAt: a.CreatedAt.UTC(),
+		LastSeenAt: utcPtr(a.LastSeenAt), LastMetrics: lm, Capabilities: caps,
+		PackageCount: intPtr(a.PackageCount), PackagesUpdatedAt: utcPtr(a.PackagesUpdatedAt),
+		RebootRequired: a.RebootRequired,
+	}
+	// Counts stay null until the agent reported a list once: 0 would claim
+	// "up to date" for a host that was never checked.
+	if a.UpdatesListedAt != nil {
+		out.UpdateCount, out.SecurityUpdateCount, out.MajorUpdateCount =
+			intPtr(&a.UpdateCount), intPtr(&a.SecurityUpdateCount), intPtr(&a.MajorUpdateCount)
+	}
+	return out
 }
 
 // DeleteAgent forgets an agent. Its alerts are dropped without a "back
