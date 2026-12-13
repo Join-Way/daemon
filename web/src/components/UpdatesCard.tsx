@@ -17,6 +17,9 @@ import { formatAgo } from "@/lib/format";
 /** Package lists older than this probably miss updates. */
 export const STALE_METADATA_DAYS = 7;
 
+/** Rows shown before "Show all". */
+const PAGE = 50;
+
 const FILTERS = ["all", "security", "major"] as const;
 type Filter = (typeof FILTERS)[number];
 
@@ -36,6 +39,7 @@ function matches(u: PackageUpdateOut, filter: Filter, query: string): boolean {
 export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const updates = status.updates;
   const shown = useMemo(
     () => updates.filter((u) => matches(u, filter, query.trim().toLowerCase())),
@@ -107,7 +111,7 @@ export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {shown.map((u) => (
+                  {(showAll ? shown : shown.slice(0, PAGE)).map((u) => (
                     <TableRow key={`${u.name}/${u.arch}`}>
                       <TableCell>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -153,6 +157,16 @@ export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number
                 </TableBody>
               </Table>
             </div>
+            {!showAll && shown.length > PAGE && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                onClick={() => setShowAll(true)}
+              >
+                Show all {shown.length}
+              </Button>
+            )}
           </>
         )}
       </CardContent>
