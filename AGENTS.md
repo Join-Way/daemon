@@ -263,7 +263,7 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 **Milestone 1: agent → server → screen (week 1)**
 
-If a Python server already exists in the repo, it is **replaced** by the Go server in this milestone. Keep the API identical (paths, JSON field names, status codes, the `dmn_agt_` token format and sha256 token hashes) so existing agents and their `state.json` keep working without re-enrollment. Delete the Python code in the same PR that makes the Go server pass the e2e test.
+The Python server was never deployed and never held real data, so there is **nothing to migrate**: no database adoption code, no SQLAlchemy-style URLs, no upgrade docs. The API contract (paths, JSON field names, status codes, the `dmn_agt_` token format, sha256 token hashes) stays exactly as defined in `api/openapi.yaml` because it is the contract, not for backward compatibility. The repo contains no Python: tooling and tests are Go (plus Node for `web/`).
 
 1. Monorepo skeleton (`go.work`, three modules), CI, pre-commit, CODEOWNERS, ADR-0001.
 2. Contract + server: `api/openapi.yaml` for register / heartbeat / tasks / list / healthz, generated `protocol` types and server interface, handlers, sqlc queries, first goose migration, tests on real Postgres.
