@@ -1,0 +1,69 @@
+# Deploying daemon
+
+## 1. Control plane: two containers
+
+```sh
+cp deploy/.env.example deploy/.env      # fill in three secrets: openssl rand -base64 32
+docker compose -f deploy/docker-compose.yml up -d --build
+curl http://127.0.0.1:8000/healthz      # {"status":"ok"}
+```
+
+The server applies database migrations on every start and serves the web UI
+at `/`. It listens on `127.0.0.1:8000`. Publish it through the HTTPS reverse
+proxy you already run, for example with Caddy:
+
+```
+daemon.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+Sign in to the dashboard with `DAEMON_ADMIN_TOKEN`.
+
+## 2. Operator key, once per operator, on your own machine
+
+```sh
+daemon-agent keygen -out ~/.config/daemon/operator.key
+```
+
+This prints the public key and its fingerprint. The private key never goes to
+a server. Hosts pin the public key at install time. Without a pinned key a
+host stays read-only for good. See [ADR-0001](../docs/adr/0001-architecture.md).
+
+## 3. Agent, on each server
+
+Copy the `daemon-agent` binary for the host's architecture and
+`deploy/install.sh` to the host, then run:
+
+```sh
+sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \
+    --server https://daemon.example.com --binary ./daemon-agent
+```
+
+Check that the printed fingerprint matches the one from `keygen`. The server
+should appear in the dashboard within a few seconds.
+
+Install profiles (`--profile`):
+
+| Profile | Adds | Use it for |
+|---|---|---|
+| `hangar` (default) | nothing | metrics, packages, liveness |
+| `watch` | `systemd-journal` group (plus `adm` on Debian/Ubuntu); asks first | login and brute-force monitoring (Дежурный) |
+
+Useful commands:
+
+```sh
+journalctl -u daemon-agent -f              # logs
+sudo -u daemon-agent daemon-agent -once    # one heartbeat now, prints errors
+systemd-analyze security daemon-agent      # hardening score (≈1.4)
+./install.sh --print-unit                  # the unit the installer writes
+```
+
+If the server rejects the agent token, the agent exits with code 3 and
+systemd stops restarting it. To re-enroll, remove
+`/var/lib/daemon-agent/state.json` and run the installer again with an
+enrollment token.
+
+## What the agent can access
+
+See [docs/threat-model.md](../docs/threat-model.md).

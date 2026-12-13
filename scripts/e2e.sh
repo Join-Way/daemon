@@ -12,8 +12,9 @@ server="http://127.0.0.1:${port}"
 work="$(mktemp -d)"
 server_pid=""
 
-export DAEMON_ENROLL_TOKEN="e2e-enroll-token-$(date +%s)-xxxxxxxx"
-export DAEMON_ADMIN_TOKEN="e2e-admin-token-$(date +%s)-xxxxxxxxx"
+stamp="$(date +%s)"
+export DAEMON_ENROLL_TOKEN="e2e-enroll-token-${stamp}-xxxxxxxx"
+export DAEMON_ADMIN_TOKEN="e2e-admin-token-${stamp}-xxxxxxxxx"
 : "${DAEMON_DATABASE_URL:?set DAEMON_DATABASE_URL}"
 
 cleanup() {
