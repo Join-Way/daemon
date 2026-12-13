@@ -65,16 +65,8 @@ func NewMigrator(pool *pgxpool.Pool) (*Migrator, error) {
 // Close releases the database/sql handle used by goose.
 func (m *Migrator) Close() error { return m.sqlDB.Close() }
 
-// Up applies every pending schema migration, then River's. A database left
-// by the Python server is adopted first (see adoptAlembic).
+// Up applies every pending schema migration, then River's.
 func (m *Migrator) Up(ctx context.Context, log *slog.Logger) error {
-	adopted, err := m.adoptAlembic(ctx)
-	if err != nil {
-		return fmt.Errorf("schema migrations: %w", err)
-	}
-	if adopted {
-		log.Info("adopted the database of the Python server", "alembic_revision", AlembicHead)
-	}
 	results, err := m.goose.Up(ctx)
 	for _, r := range results {
 		log.Info("migration applied", "version", r.Source.Version, "file", r.Source.Path, "took", r.Duration)
