@@ -113,6 +113,13 @@ These are deliberate shortcuts in Milestone 1. Each one has a planned fix.
 - **No rate limiting** on registration or login. Put the server behind a
   reverse proxy that limits request rates.
 - **TLS is terminated by the operator's reverse proxy**, not by daemon-server.
+- **Site checks fetch whatever URL the admin enters**, including internal
+  addresses reachable from the server (server-side request forgery by design).
+  Only the admin can add checks; responses are not stored, only status code,
+  latency and errors. Revisit before adding multi-user access.
+- **The Telegram bot token** is stored only in the server environment. httpx
+  request logging is lowered to WARNING because the Bot API URL contains the
+  token, and delivery errors are stored with the token redacted.
 - **An agent token never expires.** Re-enrolling (removing `state.json` and
   running `daemon-agent -once` with an enrollment token) creates a new
   identity, and the old row has to be removed by hand for now.

@@ -1,14 +1,15 @@
 """Agent-facing and dashboard endpoints under /api/v1/agents."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import insert, select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import defer
 
 from app.db import Session
 from app.inventory import diff_inventory
-from app.models import Agent, Heartbeat, InventoryEvent
+from app.models import Agent, Alert, Heartbeat, InventoryEvent
 from app.schemas import (
     AgentList,
     AgentSummary,
@@ -127,3 +128,18 @@ async def list_agents(session: Session, settings: SettingsDep) -> AgentList:
         for a in rows
     ]
     return AgentList(agents=agents, offline_after_seconds=settings.offline_after_seconds)
+
+
+@router.delete(
+    "/{agent_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_admin)]
+)
+async def delete_agent(agent_id: uuid.UUID, session: Session) -> Response:
+    """Forget an agent (for example after re-enrolling a host). Its token stops working."""
+    agent = await session.get(Agent, agent_id)
+    if agent is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "agent not found")
+    # Drop its alerts silently: a deleted agent must not send "back online" messages.
+    await session.execute(delete(Alert).where(Alert.key == f"agent_offline:{agent_id}"))
+    await session.delete(agent)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

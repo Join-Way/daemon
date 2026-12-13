@@ -38,6 +38,9 @@ services:
       DAEMON_ENROLL_TOKEN: ${DAEMON_ENROLL_TOKEN:?set DAEMON_ENROLL_TOKEN in deploy/.env}
       DAEMON_ADMIN_TOKEN: ${DAEMON_ADMIN_TOKEN:?set DAEMON_ADMIN_TOKEN in deploy/.env}
       DAEMON_OFFLINE_AFTER_SECONDS: ${DAEMON_OFFLINE_AFTER_SECONDS:-90}
+      DAEMON_TELEGRAM_BOT_TOKEN: ${DAEMON_TELEGRAM_BOT_TOKEN:-}
+      DAEMON_TELEGRAM_CHAT_ID: ${DAEMON_TELEGRAM_CHAT_ID:-}
+      DAEMON_ALERT_LANGUAGE: ${DAEMON_ALERT_LANGUAGE:-en}
       # The reverse proxy's address as seen from this container, so client IPs
       # in logs come from X-Forwarded-For. Docker's bridge gateway by default.
       DAEMON_FORWARDED_ALLOW_IPS: ${DAEMON_FORWARDED_ALLOW_IPS:-172.16.0.0/12}

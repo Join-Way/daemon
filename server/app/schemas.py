@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, UrlConstraints
 
 MAX_PACKAGES = 50_000
 
@@ -121,3 +121,60 @@ class AgentSummary(BaseModel):
 class AgentList(BaseModel):
     agents: list[AgentSummary]
     offline_after_seconds: int
+
+
+# --- site checks ---------------------------------------------------------------
+
+
+class CheckCreate(_Strict):
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    url: Annotated[AnyHttpUrl, UrlConstraints(max_length=2048)]
+    interval_seconds: Annotated[int, Field(ge=30, le=3600)] = 60
+
+
+class CheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    url: str
+    interval_seconds: int
+    created_at: datetime
+    status: Literal["pending", "up", "down"]
+    consecutive_failures: int
+    last_checked_at: datetime | None
+    last_http_status: int | None
+    last_latency_ms: int | None
+    last_error: str | None
+    cert_expires_at: datetime | None
+    cert_error: str | None
+    domain: str | None
+    domain_expires_at: datetime | None
+    domain_error: str | None
+    uptime_24h: float | None = Field(
+        default=None, description="Share of successful probes in the last 24 h, 0-100."
+    )
+
+
+class CheckList(BaseModel):
+    checks: list[CheckOut]
+
+
+# --- alerts --------------------------------------------------------------------
+
+
+class AlertOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: Literal["agent_offline", "site_down", "cert_expiring", "domain_expiring"]
+    severity: Literal["warning", "critical"]
+    subject: str
+    details: dict[str, object]
+    opened_at: datetime
+    resolved_at: datetime | None
+
+
+class AlertList(BaseModel):
+    alerts: list[AlertOut]
+    telegram_enabled: bool
