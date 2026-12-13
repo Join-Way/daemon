@@ -38,7 +38,7 @@ Requirements: Go (see `server/go.mod`), Node 24, Docker (PostgreSQL for
 tests, sqlc for code generation). `go.work` ties the three Go modules together.
 
 ```sh
-pipx install pre-commit && pre-commit install   # gitleaks, formatters
+pre-commit install   # gitleaks, gofmt, biome (pre-commit: https://pre-commit.com/#install)
 
 # PostgreSQL for the server tests (each test gets its own schema)
 docker run -d --name daemon-pg -e POSTGRES_USER=daemon -e POSTGRES_PASSWORD=daemon \

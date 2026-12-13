@@ -36,40 +36,29 @@ can trust and check, not how fast a person can type it:
   spec is served as-is at `/openapi.yaml`.
 - The Docker image is the static binary on `distroless/static:nonroot`.
 
-### Compatibility with the Python server
+### No migration from the Python server
 
-Existing agents must keep working without re-enrollment:
+The Python server was never deployed and never held real data, so there is
+nothing to migrate: no database adoption, no SQLAlchemy-style URLs, no
+upgrade docs. The goose schema starts fresh.
 
-- Paths, JSON field names, status codes, the `dmn_agt_` token format and the
-  sha256 token hashes are unchanged.
-- On startup the migrator **adopts** a database the Python server left behind:
-  if `alembic_version` is at the last Python revision (`176bdbe6788b`), one
-  transaction aligns defaults, CHECK constraints and constraint names with
-  `00001_init.sql`, drops `scheduled_jobs` and `alembic_version`, and marks
-  goose version 1 as applied. Data is kept. Any other alembic revision is
-  refused with instructions, and the database is left untouched. A test
-  loads a real dump of a Python-era database and checks that the adopted
-  schema equals a fresh one and that the old agent token still resolves.
+The API keeps the paths, JSON field names, status codes, the `dmn_agt_`
+token format and sha256 token hashes, because `api/openapi.yaml` is the
+contract, not for backward compatibility. Decisions made with the rewrite:
 
-Deliberate differences:
-
-- Every error body is `{"detail": "<message>"}`. FastAPI returned a list of
-  objects for validation errors (422).
+- Every error body is `{"detail": "<message>"}`, validation errors (422)
+  included.
 - `/healthz` pings the database and returns 503 when it is unreachable.
-- The default listen port is 8080 (was 8000). The compose file publishes
-  `127.0.0.1:8080`; set `DAEMON_BIND=127.0.0.1:8000` to keep an existing
-  reverse proxy unchanged.
+- The server listens on `:8080` by default.
 - Timestamps map to `time.Time` (UTC) and nullable columns to pointers in
   the sqlc output, instead of `pgtype.Timestamptz`. The database type is
   still `timestamptz`; the Go side is simpler to read and review.
 
 ## Consequences
 
-- One language and one toolchain for agent and server. Python, uv and
-  Alembic are gone from the repository.
+- One language and one toolchain for agent and server. The repository
+  contains no Python: tooling and tests are Go (plus Node for `web/`).
 - Self-host is one binary plus PostgreSQL. The image is ~32 MB.
 - Generated code (`gen.go`, sqlc output, `schema.d.ts`) is committed and
   reviewed through its inputs. The contract CI job fails when any of it is
   stale.
-- The adoption code is only needed until every Python-era install has been
-  upgraded once. It can be removed in a later release with a note.

@@ -26,23 +26,6 @@ Sign in to the dashboard with `DAEMON_ADMIN_TOKEN`.
 Without Docker, run the `daemon-server` release binary with the same
 `DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
 
-### Upgrading from the Python server
-
-Pull, then `docker compose up -d --build` as usual. On first start the Go
-server takes over the existing database in one transaction: data, agents and
-their tokens are kept, and enrolled agents keep working without
-re-enrollment. The database must be at the last Python migration; if it is
-not, the server refuses to start and says so (nothing is changed).
-
-Two things to check:
-
-- The container port is now 8080 and the compose file publishes
-  `127.0.0.1:8080`. Either point the reverse proxy there or set
-  `DAEMON_BIND=127.0.0.1:8000` in `deploy/.env`.
-- `DAEMON_FORWARDED_ALLOW_IPS` is gone; you can remove it from `.env`.
-
-Details: [ADR-0003](../docs/adr/0003-go-server.md).
-
 ## 2. Operator key, once per operator, on your own machine
 
 ```sh

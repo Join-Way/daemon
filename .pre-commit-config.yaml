@@ -1,4 +1,4 @@
-# Install once: `pipx install pre-commit && pre-commit install` (or `uv tool install pre-commit`).
+# Install once: `pre-commit install` (pre-commit itself: https://pre-commit.com/#install).
 # Generated files are checked by the contract CI job; hooks must not rewrite them.
 exclude: ^(web/src/api/schema\.d\.ts|protocol/gen\.go|server/internal/api/(gen\.go|openapi\.yaml)|server/internal/db/(db|models|copyfrom|[a-z_]+\.sql)\.go)$
 

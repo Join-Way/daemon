@@ -311,7 +311,7 @@ func (s *Server) CreateCheck(ctx context.Context, req CreateCheckRequestObject) 
 }
 
 // normalizeURL accepts absolute http(s) URLs with a host and gives a bare
-// host a "/" path, as the Python server did.
+// host a "/" path, so "https://shop.example.com" and "…com/" are one check.
 func normalizeURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {

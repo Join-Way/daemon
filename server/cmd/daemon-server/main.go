@@ -137,7 +137,7 @@ func migrate(ctx context.Context, log *slog.Logger, args []string, out io.Writer
 		action = args[0]
 	}
 	// migrate needs only the database, not the tokens.
-	url := config.NormalizeDatabaseURL(os.Getenv("DAEMON_DATABASE_URL"))
+	url := os.Getenv("DAEMON_DATABASE_URL")
 	if url == "" {
 		return errors.New("DAEMON_DATABASE_URL is required")
 	}

@@ -12,7 +12,7 @@ func env(m map[string]string) func(string) (string, bool) {
 
 func base() map[string]string {
 	return map[string]string{
-		"DAEMON_DATABASE_URL": "postgresql+asyncpg://u:p@db:5432/daemon",
+		"DAEMON_DATABASE_URL": "postgresql://u:p@db:5432/daemon",
 		"DAEMON_ENROLL_TOKEN": "enroll-token-0123456789",
 		"DAEMON_ADMIN_TOKEN":  "admin-token-0123456789",
 	}
@@ -24,7 +24,7 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.DatabaseURL != "postgresql://u:p@db:5432/daemon" {
-		t.Errorf("asyncpg URL not normalized: %s", c.DatabaseURL)
+		t.Errorf("DatabaseURL = %s", c.DatabaseURL)
 	}
 	if c.ListenAddr != ":8080" || c.OfflineAfter != 90*time.Second || !c.AutoMigrate || !c.APIDocs ||
 		c.AlertLanguage != "en" || c.RetentionRawDays != 7 || c.Retention5mDays != 90 || c.Retention1hDays != 730 ||

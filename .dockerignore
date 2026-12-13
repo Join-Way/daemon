@@ -1,10 +1,6 @@
 # Keep the build context small and free of local state and secrets.
 .git
 **/node_modules
-**/.venv
-**/__pycache__
-**/.pytest_cache
-**/.ruff_cache
 **/*.tsbuildinfo
 web/dist
 agent
