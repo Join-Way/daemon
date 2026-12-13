@@ -32,6 +32,10 @@ RUN cd server && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimp
 
 # --- runtime: no shell, no package manager, uid 65532 -----------------------------
 FROM gcr.io/distroless/static-debian12:nonroot
+LABEL org.opencontainers.image.title="daemon-server" \
+      org.opencontainers.image.description="daemon control plane: server health, uptime, TLS and domain expiry, Telegram alerts" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.source="https://github.com/Join-Way/daemon"
 COPY --from=server /out/daemon-server /daemon-server
 USER nonroot:nonroot
 EXPOSE 8080
