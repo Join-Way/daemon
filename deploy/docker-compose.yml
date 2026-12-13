@@ -1,7 +1,10 @@
 # Self-hosted daemon control plane: exactly two containers.
 #
 #   cp deploy/.env.example deploy/.env   # then fill in the secrets
-#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml up -d
+#
+# This runs the released image (DAEMON_VERSION, default latest). To build the
+# image from this checkout instead, add deploy/docker-compose.build.yml.
 #
 # The server listens on 127.0.0.1:8080. Put it behind the HTTPS reverse proxy
 # you already run (Caddy, nginx, Traefik): agents refuse plain http to a
@@ -25,10 +28,7 @@ services:
       retries: 20
 
   server:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    image: daemon-server:local
+    image: ghcr.io/join-way/daemon-server:${DAEMON_VERSION:-latest}
     # Migrations run on startup (DAEMON_AUTO_MIGRATE=true by default). To run
     # them by hand: docker compose run --rm server migrate status
     restart: unless-stopped
