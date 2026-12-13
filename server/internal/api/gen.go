@@ -34,6 +34,9 @@ type ServerInterface interface {
 	// DeleteAgent Forget an agent. Its token stops working; its alerts are dropped silently.
 	// (DELETE /api/v1/agents/{agent_id})
 	DeleteAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// GetAgentMetrics Metric history of one agent for a chart.
+	// (GET /api/v1/agents/{agent_id}/metrics)
+	GetAgentMetrics(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params GetAgentMetricsParams)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(w http.ResponseWriter, r *http.Request, params ListAlertsParams)
@@ -133,6 +136,48 @@ func (siw *ServerInterfaceWrapper) DeleteAgent(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgentMetrics operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAgentMetricsParams
+
+	// ------------- Optional query parameter "range" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range", r.URL.Query(), &params.Range, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentMetrics(w, r, agentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -369,6 +414,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/tasks", wrapper.GetTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/agents/{agent_id}", wrapper.DeleteAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/metrics", wrapper.GetAgentMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks", wrapper.ListChecks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/checks", wrapper.CreateCheck)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{check_id}", wrapper.DeleteCheck)
@@ -646,6 +692,80 @@ func (response DeleteAgent404JSONResponse) VisitDeleteAgentResponse(w http.Respo
 type DeleteAgent422JSONResponse struct{ InvalidJSONResponse }
 
 func (response DeleteAgent422JSONResponse) VisitDeleteAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentMetricsRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+	Params  GetAgentMetricsParams
+}
+
+type GetAgentMetricsResponseObject interface {
+	VisitGetAgentMetricsResponse(w http.ResponseWriter) error
+}
+
+type GetAgentMetrics200JSONResponse MetricSeries
+
+func (response GetAgentMetrics200JSONResponse) VisitGetAgentMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentMetrics401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAgentMetrics401JSONResponse) VisitGetAgentMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentMetrics404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAgentMetrics404JSONResponse) VisitGetAgentMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentMetrics422JSONResponse struct{ InvalidJSONResponse }
+
+func (response GetAgentMetrics422JSONResponse) VisitGetAgentMetricsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
@@ -938,6 +1058,9 @@ type StrictServerInterface interface {
 	// DeleteAgent Forget an agent. Its token stops working; its alerts are dropped silently.
 	// (DELETE /api/v1/agents/{agent_id})
 	DeleteAgent(ctx context.Context, request DeleteAgentRequestObject) (DeleteAgentResponseObject, error)
+	// GetAgentMetrics Metric history of one agent for a chart.
+	// (GET /api/v1/agents/{agent_id}/metrics)
+	GetAgentMetrics(ctx context.Context, request GetAgentMetricsRequestObject) (GetAgentMetricsResponseObject, error)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(ctx context.Context, request ListAlertsRequestObject) (ListAlertsResponseObject, error)
@@ -1126,6 +1249,33 @@ func (sh *strictHandler) DeleteAgent(w http.ResponseWriter, r *http.Request, age
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAgentResponseObject); ok {
 		if err := validResponse.VisitDeleteAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgentMetrics operation middleware
+func (sh *strictHandler) GetAgentMetrics(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params GetAgentMetricsParams) {
+	var request GetAgentMetricsRequestObject
+
+	request.AgentId = agentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgentMetrics(ctx, request.(GetAgentMetricsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentMetrics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentMetricsResponseObject); ok {
+		if err := validResponse.VisitGetAgentMetricsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

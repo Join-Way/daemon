@@ -106,6 +106,60 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for MetricSeriesSource.
+const (
+	MetricSeriesSourceN1h MetricSeriesSource = "1h"
+	MetricSeriesSourceN5m MetricSeriesSource = "5m"
+	MetricSeriesSourceRaw MetricSeriesSource = "raw"
+)
+
+// Valid indicates whether the value is a known member of the MetricSeriesSource enum.
+func (e MetricSeriesSource) Valid() bool {
+	switch e {
+	case MetricSeriesSourceN1h:
+		return true
+	case MetricSeriesSourceN5m:
+		return true
+	case MetricSeriesSourceRaw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAgentMetricsParamsRange.
+const (
+	GetAgentMetricsParamsRangeN1h  GetAgentMetricsParamsRange = "1h"
+	GetAgentMetricsParamsRangeN1y  GetAgentMetricsParamsRange = "1y"
+	GetAgentMetricsParamsRangeN24h GetAgentMetricsParamsRange = "24h"
+	GetAgentMetricsParamsRangeN30d GetAgentMetricsParamsRange = "30d"
+	GetAgentMetricsParamsRangeN6h  GetAgentMetricsParamsRange = "6h"
+	GetAgentMetricsParamsRangeN7d  GetAgentMetricsParamsRange = "7d"
+	GetAgentMetricsParamsRangeN90d GetAgentMetricsParamsRange = "90d"
+)
+
+// Valid indicates whether the value is a known member of the GetAgentMetricsParamsRange enum.
+func (e GetAgentMetricsParamsRange) Valid() bool {
+	switch e {
+	case GetAgentMetricsParamsRangeN1h:
+		return true
+	case GetAgentMetricsParamsRangeN1y:
+		return true
+	case GetAgentMetricsParamsRangeN24h:
+		return true
+	case GetAgentMetricsParamsRangeN30d:
+		return true
+	case GetAgentMetricsParamsRangeN6h:
+		return true
+	case GetAgentMetricsParamsRangeN7d:
+		return true
+	case GetAgentMetricsParamsRangeN90d:
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentList defines model for AgentList.
 type AgentList struct {
 	Agents              []AgentSummary `json:"agents"`
@@ -254,6 +308,43 @@ type LastMetrics struct {
 	UptimeSeconds     int64     `json:"uptime_seconds"`
 }
 
+// MetricPoint One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
+// max are equal and samples is 1. Percentages are 0-100 and null when
+// the agent could not read the source.
+type MetricPoint struct {
+	DiskFreeMinBytes *int64   `json:"disk_free_min_bytes"`
+	DiskUsedPctAvg   *float64 `json:"disk_used_pct_avg"`
+	DiskUsedPctMax   *float64 `json:"disk_used_pct_max"`
+	Load1Avg         float64  `json:"load1_avg"`
+	Load1Max         float64  `json:"load1_max"`
+	MemUsedPctAvg    *float64 `json:"mem_used_pct_avg"`
+	MemUsedPctMax    *float64 `json:"mem_used_pct_max"`
+
+	// Samples Heartbeats in the bucket.
+	Samples int `json:"samples"`
+
+	// T Heartbeat time or bucket start.
+	T time.Time `json:"t"`
+}
+
+// MetricSeries defines model for MetricSeries.
+type MetricSeries struct {
+	From   time.Time     `json:"from"`
+	Points []MetricPoint `json:"points"`
+	Range  string        `json:"range"`
+
+	// Source Where the points come from.
+	Source MetricSeriesSource `json:"source"`
+
+	// StepSeconds Expected distance between points: the bucket size, or for raw
+	// data the agent's typical heartbeat interval.
+	StepSeconds int       `json:"step_seconds"`
+	To          time.Time `json:"to"`
+}
+
+// MetricSeriesSource Where the points come from.
+type MetricSeriesSource string
+
 // Metrics defines model for Metrics.
 type Metrics struct {
 	CpuCount          int32   `json:"cpu_count"`
@@ -311,6 +402,14 @@ type NotFound = Error
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
+
+// GetAgentMetricsParams defines parameters for GetAgentMetrics.
+type GetAgentMetricsParams struct {
+	Range *GetAgentMetricsParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetAgentMetricsParamsRange defines parameters for GetAgentMetrics.
+type GetAgentMetricsParamsRange string
 
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {
