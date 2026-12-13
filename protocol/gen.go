@@ -210,11 +210,13 @@ type AgentSummary struct {
 	LastSeenAt   *time.Time   `json:"last_seen_at"`
 
 	// MajorUpdateCount Updates whose major version changes (see PackageUpdateOut.major).
-	MajorUpdateCount    *int               `json:"major_update_count"`
-	Os                  string             `json:"os"`
-	PackageCount        *int               `json:"package_count"`
-	PackagesUpdatedAt   *time.Time         `json:"packages_updated_at"`
-	RebootRequired      *bool              `json:"reboot_required"`
+	MajorUpdateCount  *int       `json:"major_update_count"`
+	Os                string     `json:"os"`
+	PackageCount      *int       `json:"package_count"`
+	PackagesUpdatedAt *time.Time `json:"packages_updated_at"`
+	RebootRequired    *bool      `json:"reboot_required"`
+
+	// SecurityUpdateCount null also when the package manager cannot tell security updates apart (apk).
 	SecurityUpdateCount *int               `json:"security_update_count"`
 	Status              AgentSummaryStatus `json:"status"`
 

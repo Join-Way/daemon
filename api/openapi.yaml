@@ -521,7 +521,10 @@ components:
           type: integer
           nullable: true
           description: Pending updates; null until the agent reported them once.
-        security_update_count: { type: integer, nullable: true }
+        security_update_count:
+          type: integer
+          nullable: true
+          description: null also when the package manager cannot tell security updates apart (apk).
         major_update_count:
           type: integer
           nullable: true

@@ -130,12 +130,14 @@ SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, 
        a.updates_listed_at, a.reboot_required,
        coalesce(u.total, 0)::integer AS update_count,
        coalesce(u.security, 0)::integer AS security_update_count,
-       coalesce(u.major, 0)::integer AS major_update_count
+       coalesce(u.major, 0)::integer AS major_update_count,
+       coalesce(u.security_known, 0)::integer AS security_known_count
 FROM agents a
 LEFT JOIN (
     SELECT agent_id, count(*) AS total,
            count(*) FILTER (WHERE security) AS security,
-           count(*) FILTER (WHERE major) AS major
+           count(*) FILTER (WHERE major) AS major,
+           count(*) FILTER (WHERE security IS NOT NULL) AS security_known
     FROM package_updates
     GROUP BY agent_id
 ) u ON u.agent_id = a.id
@@ -161,6 +163,7 @@ type ListAgentsRow struct {
 	UpdateCount         int32
 	SecurityUpdateCount int32
 	MajorUpdateCount    int32
+	SecurityKnownCount  int32
 }
 
 // Every agent, or only the one with id when it is given. Never selects
@@ -192,6 +195,7 @@ func (q *Queries) ListAgents(ctx context.Context, id *uuid.UUID) ([]ListAgentsRo
 			&i.UpdateCount,
 			&i.SecurityUpdateCount,
 			&i.MajorUpdateCount,
+			&i.SecurityKnownCount,
 		); err != nil {
 			return nil, err
 		}

@@ -250,8 +250,11 @@ func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
 	// Counts stay null until the agent reported a list once: 0 would claim
 	// "up to date" for a host that was never checked.
 	if a.UpdatesListedAt != nil {
-		out.UpdateCount, out.SecurityUpdateCount, out.MajorUpdateCount =
-			intPtr(&a.UpdateCount), intPtr(&a.SecurityUpdateCount), intPtr(&a.MajorUpdateCount)
+		out.UpdateCount, out.MajorUpdateCount = intPtr(&a.UpdateCount), intPtr(&a.MajorUpdateCount)
+		// apk cannot tell security updates apart: unknown, not zero.
+		if a.UpdateCount == 0 || a.SecurityKnownCount > 0 {
+			out.SecurityUpdateCount = intPtr(&a.SecurityUpdateCount)
+		}
 	}
 	return out
 }

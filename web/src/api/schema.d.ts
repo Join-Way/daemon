@@ -393,6 +393,7 @@ export interface components {
             packages_updated_at: string | null;
             /** @description Pending updates; null until the agent reported them once. */
             update_count: number | null;
+            /** @description null also when the package manager cannot tell security updates apart (apk). */
             security_update_count: number | null;
             /** @description Updates whose major version changes (see PackageUpdateOut.major). */
             major_update_count: number | null;
