@@ -3,8 +3,8 @@ package agent
 import (
 	"errors"
 
-	"github.com/join-way/daemon/agent/internal/client"
 	"github.com/join-way/daemon/agent/internal/keys"
+	"github.com/join-way/daemon/protocol"
 )
 
 // readOnlyKinds may run without an operator signature. Every other kind is
@@ -22,12 +22,13 @@ var (
 )
 
 // Authorize decides whether a task may run. It defaults to deny.
-func Authorize(t client.Task, pinned []keys.Key) error {
+func Authorize(t protocol.Task, pinned []keys.Key) error {
 	if readOnlyKinds[t.Kind] {
 		// Read-only kinds exist in the contract, but none is implemented yet.
 		return ErrUnknownKind
 	}
-	if t.EnvelopeB64 == "" || t.SigB64 == "" || t.KeyID == "" {
+	keyID := deref(t.KeyId)
+	if deref(t.EnvelopeB64) == "" || deref(t.SigB64) == "" || keyID == "" {
 		return ErrUnsignedMutating
 	}
 	if len(pinned) == 0 {
@@ -35,7 +36,7 @@ func Authorize(t client.Task, pinned []keys.Key) error {
 	}
 	known := false
 	for _, k := range pinned {
-		if k.ID == t.KeyID {
+		if k.ID == keyID {
 			known = true
 			break
 		}
@@ -46,4 +47,11 @@ func Authorize(t client.Task, pinned []keys.Key) error {
 	// Signature verification and the envelope checks (agent_id, expiry, replay)
 	// arrive with the first mutating task kind (a later module).
 	return ErrNotImplemented
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
