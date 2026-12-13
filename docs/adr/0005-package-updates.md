@@ -46,9 +46,12 @@ then every `-inventory-interval`, 1 h by default).
 
 **The server decides what "major" means**, so the heuristic can improve
 without an agent release: drop the epoch and the packaging revision, compare
-the leading number (for `0.x`, the second number). A leading number of 1000
-or more is a calendar version (`2024a`, `20240226`) and never counts. A
-package that is pulled in new is not major.
+the leading number of a dotted version. A leading number of 1000 or more is
+a calendar version (`2024a`, `20240226`) and never counts, nor does a plain
+counter without dots (`usr-is-merged 35 → 37`) or a `0.x` bump: on real
+Debian 12 and Rocky 9 hosts, `elfutils 0.189 → 0.195` and
+`p11-kit 0.24 → 0.26` are routine updates. A package that is pulled in new
+is not major.
 
 **Storage:** the latest successful list lives in `package_updates`, one row
 per `(agent, name, arch)`. Each report replaces the rows but keeps

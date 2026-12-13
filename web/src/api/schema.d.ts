@@ -410,9 +410,10 @@ export interface components {
             origin: string;
             security: boolean | null;
             /**
-             * @description The leading version number goes up (for 0.x, the second one), so
+             * @description The leading number of a dotted version goes up (18.x → 20.x), so
              *     the update may break APIs or configuration. A heuristic computed
-             *     by the server; calendar versions such as 2024a never count.
+             *     by the server: 0.x bumps, plain counters and calendar versions
+             *     such as 2024a never count.
              */
             major: boolean;
             /**
