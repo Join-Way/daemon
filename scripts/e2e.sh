@@ -40,11 +40,11 @@ curl -fsS "$server/healthz" >/dev/null || { cat "$work/server.log"; exit 1; }
 
 echo "--- agent -once"
 "$work/daemon-agent" -once -server "$server" -enroll-token "$DAEMON_ENROLL_TOKEN" \
-  -state "$work/state.json" -keys "$work/operator-keys.json"
+  -state "$work/state.json" -operator-keys "$work/operator-keys.json"
 
 echo "--- second run reuses the identity (no enroll token)"
 DAEMON_ENROLL_TOKEN="" "$work/daemon-agent" -once \
-  -state "$work/state.json" -keys "$work/operator-keys.json"
+  -state "$work/state.json" -operator-keys "$work/operator-keys.json"
 
 echo "--- agent is listed"
 agent_id="$(uv run --locked python -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_id"])' "$work/state.json")"

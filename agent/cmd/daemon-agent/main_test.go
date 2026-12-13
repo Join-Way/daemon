@@ -62,11 +62,11 @@ func TestKeygenThenPinKey(t *testing.T) {
 		t.Error("keygen overwrote an existing key")
 	}
 
-	code, out, errOut = runCLI(t, "pin-key", "-keys", keysFile, pub)
+	code, out, errOut = runCLI(t, "pin-key", "-operator-keys", keysFile, pub)
 	if code != 0 || !strings.Contains(out, "Pinned "+fp) {
 		t.Fatalf("pin-key: %d %q %q", code, out, errOut)
 	}
-	code, out, _ = runCLI(t, "pin-key", "-keys", keysFile, pub)
+	code, out, _ = runCLI(t, "pin-key", "-operator-keys", keysFile, pub)
 	if code != 0 || !strings.Contains(out, "Already pinned") {
 		t.Errorf("second pin: %d %q", code, out)
 	}
@@ -78,7 +78,7 @@ func TestKeygenThenPinKey(t *testing.T) {
 
 func TestPinKeyRejectsMalformedKey(t *testing.T) {
 	keysFile := filepath.Join(t.TempDir(), "operator-keys.json")
-	if code, _, _ := runCLI(t, "pin-key", "-keys", keysFile, "not-a-key"); code == 0 {
+	if code, _, _ := runCLI(t, "pin-key", "-operator-keys", keysFile, "not-a-key"); code == 0 {
 		t.Error("malformed key accepted")
 	}
 	if _, err := os.Stat(keysFile); !os.IsNotExist(err) {
@@ -90,7 +90,7 @@ func TestPinKeyFromEnv(t *testing.T) {
 	pub, _, _ := keys.Generate(nil)
 	t.Setenv("DAEMON_OPERATOR_KEY", keys.EncodePublicKey(pub))
 	keysFile := filepath.Join(t.TempDir(), "operator-keys.json")
-	if code, _, errOut := runCLI(t, "pin-key", "-keys", keysFile); code != 0 {
+	if code, _, errOut := runCLI(t, "pin-key", "-operator-keys", keysFile); code != 0 {
 		t.Fatalf("pin-key from env: %s", errOut)
 	}
 }
@@ -100,7 +100,7 @@ func TestRunNeedsEnrollmentOnFirstStart(t *testing.T) {
 	t.Setenv("DAEMON_ENROLL_TOKEN", "")
 	dir := t.TempDir()
 	code, _, errOut := runCLI(t, "-once",
-		"-state", filepath.Join(dir, "state.json"), "-keys", filepath.Join(dir, "k.json"))
+		"-state", filepath.Join(dir, "state.json"), "-operator-keys", filepath.Join(dir, "k.json"))
 	if code != exitError || !strings.Contains(errOut, "enroll-token") {
 		t.Errorf("code=%d stderr=%s", code, errOut)
 	}

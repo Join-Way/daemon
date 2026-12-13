@@ -35,7 +35,7 @@ the task queue is PostgreSQL.
 
 We do not take on procrastinate or another queue library yet. These two SQL
 patterns cover Milestone 2 in under 200 lines. We will reconsider when
-agent-facing tasks (Milestone 4) need retries, priorities and dead-lettering.
+agent-facing tasks (RestoreRunner) need retries, priorities and dead-lettering.
 
 ### Alerts are state, notifications are an outbox
 

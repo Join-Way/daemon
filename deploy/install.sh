@@ -2,13 +2,13 @@
 # Install daemon-agent on a Linux host with systemd.
 #
 #   sudo ./install.sh --server https://daemon.example.com \
-#       --enroll-token "$TOKEN" --operator-key "$PUBKEY" [--profile hangar|watch]
+#       --enroll-token "$TOKEN" --operator-key "$PUBKEY" [--profile hangar]
 #
 # What it does, in order:
 #   1. creates the unprivileged system user `daemon-agent`
 #   2. installs the binary to /usr/local/bin/daemon-agent (root-owned)
 #   3. pins the operator public key in /etc/daemon-agent/operator-keys.json
-#      (root:daemon-agent 0640) BEFORE the agent ever talks to the server
+#      (root:root 0644, public keys only) BEFORE the agent ever talks to the server
 #   4. enrolls once as the daemon-agent user (identity in /var/lib/daemon-agent)
 #   5. installs and starts the hardened systemd unit
 #
@@ -22,7 +22,6 @@ ETC=/etc/daemon-agent
 KEYS="$ETC/operator-keys.json"
 STATE_DIR=/var/lib/daemon-agent
 UNIT=/etc/systemd/system/daemon-agent.service
-DROPIN_DIR=/etc/systemd/system/daemon-agent.service.d
 USER_NAME=daemon-agent
 
 server="${DAEMON_SERVER:-}"
@@ -31,7 +30,6 @@ operator_key="${DAEMON_OPERATOR_KEY:-}"
 profile=hangar
 binary=""
 skip_service=0
-assume_yes=0
 
 usage() {
   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -40,10 +38,9 @@ Options:
   --server URL          daemon-server URL (https)
   --enroll-token TOKEN  enrollment token (first install only)
   --operator-key KEY    operator ed25519 public key (base64) to pin
-  --profile NAME        hangar (default) or watch (adds log-reading groups)
+  --profile NAME        hangar (default, and the only profile for now: no extra groups)
   --binary PATH         daemon-agent binary to install (default: ./daemon-agent)
   --skip-service        do not install the systemd unit (containers, tests)
-  --yes                 do not ask for confirmation before adding groups
   --print-unit          print the systemd unit and exit
 EOF
 }
@@ -118,7 +115,6 @@ while [[ $# -gt 0 ]]; do
     --profile) profile="$2"; shift 2 ;;
     --binary) binary="$2"; shift 2 ;;
     --skip-service) skip_service=1; shift ;;
-    --yes|-y) assume_yes=1; shift ;;
     --print-unit) print_unit; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
@@ -127,7 +123,11 @@ done
 
 [[ "$(id -u)" -eq 0 ]] || die "run as root (sudo): pinned keys and the service unit are root-owned"
 [[ "$(uname -s)" == "Linux" ]] || die "daemon-agent runs on Linux only"
-case "$profile" in hangar|watch) ;; full) die "the 'full' profile (privileged helper) arrives in a later release" ;; *) die "unknown profile: $profile" ;; esac
+case "$profile" in
+  hangar) ;;
+  watch|full) die "the '$profile' profile arrives with a later module; only 'hangar' exists for now" ;;
+  *) die "unknown profile: $profile" ;;
+esac
 if [[ $skip_service -eq 0 ]] && ! command -v systemctl >/dev/null; then
   die "systemd not found; use --skip-service and run daemon-agent under your own supervisor"
 fi
@@ -152,15 +152,15 @@ install -o root -g root -m 0755 "$binary" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
 
 # --- 3. operator key (pinned before any contact with the server) --------------
-install -d -o root -g "$USER_NAME" -m 0750 "$ETC"
+install -d -o root -g root -m 0755 "$ETC"
 if [[ -n "$operator_key" ]]; then
-  "$BIN" pin-key -keys "$KEYS" "$operator_key"
-  chown root:"$USER_NAME" "$KEYS"
-  chmod 0640 "$KEYS"
+  "$BIN" pin-key -operator-keys "$KEYS" "$operator_key"
+  chown root:root "$KEYS"
+  chmod 0644 "$KEYS"
   say "check that this fingerprint matches the one printed by 'daemon-agent keygen'"
 elif [[ ! -s "$KEYS" ]]; then
   warn "no --operator-key given: this host will refuse every task that changes it (read-only)."
-  warn "to allow signed tasks later, run: sudo $BIN pin-key -keys $KEYS <PUBKEY>"
+  warn "to allow signed tasks later, run: sudo $BIN pin-key -operator-keys $KEYS <PUBKEY>"
 fi
 
 # --- 4. enroll -------------------------------------------------------------------
@@ -189,28 +189,6 @@ if [[ $skip_service -eq 1 ]]; then
 fi
 print_unit >"$UNIT"
 chmod 0644 "$UNIT"
-
-rm -f "$DROPIN_DIR/10-watch.conf"
-if [[ "$profile" == "watch" ]]; then
-  groups=()
-  getent group systemd-journal >/dev/null && groups+=(systemd-journal)
-  # Debian/Ubuntu keep /var/log/auth.log readable by adm. On RHEL-family hosts
-  # /var/log/secure is root-only, so adm would grant nothing useful there.
-  if getent group adm >/dev/null && [[ -e /var/log/auth.log ]]; then groups+=(adm); fi
-  if [[ ${#groups[@]} -eq 0 ]]; then
-    warn "watch profile: no systemd-journal or adm group on this host; login monitoring will show as unavailable"
-  else
-    say "watch profile adds $USER_NAME to: ${groups[*]}"
-    echo "    These groups can read ALL system logs, not only login events. The agent parses"
-    echo "    them on this host and sends only structured events (user, source IP, result, time)."
-    if [[ $assume_yes -eq 0 ]]; then
-      read -r -p "    Continue? [y/N] " answer
-      [[ "$answer" == [yY]* ]] || die "aborted"
-    fi
-    install -d -m 0755 "$DROPIN_DIR"
-    printf '[Service]\nSupplementaryGroups=%s\n' "${groups[*]}" >"$DROPIN_DIR/10-watch.conf"
-  fi
-fi
 
 systemctl daemon-reload
 systemctl enable --now daemon-agent.service

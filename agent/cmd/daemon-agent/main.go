@@ -2,7 +2,7 @@
 //
 //	daemon-agent [run] [flags]          enroll on first run, then heartbeat (default)
 //	daemon-agent keygen -out FILE       create an operator keypair (operator's machine)
-//	daemon-agent pin-key [-keys FILE] PUBKEY
+//	daemon-agent pin-key [-operator-keys FILE] PUBKEY
 //	                                    pin an operator public key on this host (root)
 //	daemon-agent version
 package main
@@ -67,7 +67,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 const usage = `Usage:
   daemon-agent [run] [flags]            enroll on first run, then send heartbeats
   daemon-agent keygen -out FILE         create an operator keypair (run on YOUR machine)
-  daemon-agent pin-key [-keys FILE] KEY pin an operator public key on this host (root)
+  daemon-agent pin-key [-operator-keys FILE] KEY pin an operator public key on this host (root)
   daemon-agent version
 
 Run "daemon-agent <command> -h" for flags.
@@ -88,7 +88,7 @@ func runAgent(args []string, stderr io.Writer) int {
 	fs.StringVar(&cfg.Server, "server", envOr("DAEMON_SERVER", ""), "daemon-server URL, https (env DAEMON_SERVER)")
 	fs.StringVar(&cfg.EnrollToken, "enroll-token", envOr("DAEMON_ENROLL_TOKEN", ""), "enrollment token, first run only (env DAEMON_ENROLL_TOKEN)")
 	fs.StringVar(&cfg.StatePath, "state", state.DefaultPath, "agent identity file")
-	fs.StringVar(&cfg.KeysPath, "keys", keys.DefaultPath, "pinned operator keys file (read-only for the agent)")
+	fs.StringVar(&cfg.KeysPath, "operator-keys", keys.DefaultPath, "pinned operator keys file (read-only for the agent)")
 	fs.StringVar(&cfg.Disk, "disk", "/", "mount point to report disk usage for")
 	fs.DurationVar(&cfg.Interval, "interval", 30*time.Second, "heartbeat interval")
 	fs.DurationVar(&cfg.InventoryInterval, "inventory-interval", time.Hour, "package inventory interval")
@@ -173,7 +173,7 @@ Fingerprint (check it matches on every host you pin it on):
 func pinKey(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pin-key", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	path := fs.String("keys", keys.DefaultPath, "pinned operator keys file")
+	path := fs.String("operator-keys", keys.DefaultPath, "pinned operator keys file")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}

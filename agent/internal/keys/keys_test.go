@@ -126,7 +126,7 @@ func TestPinRoundTripAndIdempotence(t *testing.T) {
 	}
 }
 
-func TestPinnedFileModeIs0640(t *testing.T) {
+func TestPinnedFileModeIs0644(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not report Unix permissions")
 	}
@@ -148,15 +148,15 @@ func TestLoadRejectsTamperedFiles(t *testing.T) {
 	other := newKey(t)
 	cases := map[string]string{
 		"garbage":       "{",
-		"version":       `{"keys_version": 2, "operator_keys": []}`,
-		"unknown field": `{"keys_version": 1, "operator_keys": [], "trust_server": true}`,
-		"bad key":       `{"keys_version": 1, "operator_keys": [{"id": "x", "pubkey": "AAAA"}]}`,
-		"id mismatch":   `{"keys_version": 1, "operator_keys": [{"id": "` + Fingerprint(other) + `", "pubkey": "` + EncodePublicKey(pub) + `"}]}`,
+		"version":       `{"version": 2, "operator_keys": []}`,
+		"unknown field": `{"version": 1, "operator_keys": [], "trust_server": true}`,
+		"bad key":       `{"version": 1, "operator_keys": [{"id": "x", "pubkey": "AAAA"}]}`,
+		"id mismatch":   `{"version": 1, "operator_keys": [{"id": "` + Fingerprint(other) + `", "pubkey": "` + EncodePublicKey(pub) + `"}]}`,
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "operator-keys.json")
-			if err := os.WriteFile(path, []byte(content), 0o640); err != nil {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := Load(path); err == nil {
