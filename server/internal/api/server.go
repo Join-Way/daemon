@@ -202,7 +202,7 @@ func (s *Server) GetTasks(ctx context.Context, _ GetTasksRequestObject) (GetTask
 
 // ListAgents is the dashboard's server list.
 func (s *Server) ListAgents(ctx context.Context, _ ListAgentsRequestObject) (ListAgentsResponseObject, error) {
-	rows, err := s.q().ListAgents(ctx)
+	rows, err := s.q().ListAgents(ctx, nil)
 	if err != nil {
 		return nil, err
 	}

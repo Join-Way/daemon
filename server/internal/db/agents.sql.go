@@ -125,30 +125,48 @@ type InsertInventoryEventsParams struct {
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, hostname, os, kernel, arch, agent_version, created_at, last_seen_at,
-       last_metrics, capabilities, package_count, packages_updated_at
-FROM agents
-ORDER BY hostname, id
+SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
+       a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
+       a.updates_listed_at, a.reboot_required,
+       coalesce(u.total, 0)::integer AS update_count,
+       coalesce(u.security, 0)::integer AS security_update_count,
+       coalesce(u.major, 0)::integer AS major_update_count
+FROM agents a
+LEFT JOIN (
+    SELECT agent_id, count(*) AS total,
+           count(*) FILTER (WHERE security) AS security,
+           count(*) FILTER (WHERE major) AS major
+    FROM package_updates
+    GROUP BY agent_id
+) u ON u.agent_id = a.id
+WHERE $1::uuid IS NULL OR a.id = $1::uuid
+ORDER BY a.hostname, a.id
 `
 
 type ListAgentsRow struct {
-	ID                uuid.UUID
-	Hostname          string
-	Os                string
-	Kernel            string
-	Arch              string
-	AgentVersion      string
-	CreatedAt         time.Time
-	LastSeenAt        *time.Time
-	LastMetrics       []byte
-	Capabilities      []byte
-	PackageCount      *int32
-	PackagesUpdatedAt *time.Time
+	ID                  uuid.UUID
+	Hostname            string
+	Os                  string
+	Kernel              string
+	Arch                string
+	AgentVersion        string
+	CreatedAt           time.Time
+	LastSeenAt          *time.Time
+	LastMetrics         []byte
+	Capabilities        []byte
+	PackageCount        *int32
+	PackagesUpdatedAt   *time.Time
+	UpdatesListedAt     *time.Time
+	RebootRequired      *bool
+	UpdateCount         int32
+	SecurityUpdateCount int32
+	MajorUpdateCount    int32
 }
 
-// Never selects packages: the dashboard needs only the count.
-func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
-	rows, err := q.db.Query(ctx, listAgents)
+// Every agent, or only the one with id when it is given. Never selects
+// packages: the dashboard needs only the counts.
+func (q *Queries) ListAgents(ctx context.Context, id *uuid.UUID) ([]ListAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listAgents, id)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +187,11 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Capabilities,
 			&i.PackageCount,
 			&i.PackagesUpdatedAt,
+			&i.UpdatesListedAt,
+			&i.RebootRequired,
+			&i.UpdateCount,
+			&i.SecurityUpdateCount,
+			&i.MajorUpdateCount,
 		); err != nil {
 			return nil, err
 		}
