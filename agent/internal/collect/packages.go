@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -122,17 +123,45 @@ func sortPackages(p []Package) []Package {
 // Runner runs a command and returns its stdout. Tests replace it.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// ExecRunner runs real commands with a timeout and no shell.
+// ExitError is a command that ran and exited non-zero. Some tools use exit
+// codes for answers (dnf check-update exits 100 when updates exist), so
+// callers can tell this apart from a command that could not run at all.
+type ExitError struct {
+	Name   string
+	Code   int
+	Stderr string
+}
+
+func (e *ExitError) Error() string {
+	return fmt.Sprintf("%s: exit status %d: %s", e.Name, e.Code, e.Stderr)
+}
+
+// maxStderr bounds the stderr kept in an error message.
+const maxStderr = 300
+
+// ExecRunner runs real commands with a timeout, without a shell and in the
+// C locale, so their output parses the same on every host. On a non-zero
+// exit it returns the stdout it got and an *ExitError.
 func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	// Only called with fixed package-manager commands from ListPackages; no shell.
+	// Only called with fixed package-manager commands from this package; no shell.
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // see above
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && ctx.Err() == nil {
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > maxStderr {
+			msg = msg[:maxStderr]
+		}
+		return stdout.Bytes(), &ExitError{Name: name, Code: exit.ExitCode(), Stderr: msg}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return stdout.Bytes(), nil
 }
