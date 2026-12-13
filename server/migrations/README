@@ -1,7 +1,0 @@
-Alembic migrations (async). The database URL comes from DAEMON_DATABASE_URL.
-
-  cd server
-  uv run alembic revision --autogenerate -m "short description"
-  uv run ruff format migrations   # pre-commit also does this
-  uv run alembic upgrade head
-  uv run alembic check            # CI fails if models and migrations differ
