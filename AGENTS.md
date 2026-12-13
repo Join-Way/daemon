@@ -14,6 +14,19 @@ One product, three modules, built in this order:
 
 Product rule: every module adds new *task types* to the **same agent**, never a new install.
 
+### Who it is for: single project is first-class
+
+Two kinds of users, one product:
+- **A solo developer or small team with one product** (for example one VPS running one site). This is the most common open-source user and the main source of adoption. Our own first case: `monitor.miyaly-bus.kz` watching the MiyalyBus VPS.
+- **An agency with many client projects.** The paying customer later.
+
+Rules:
+- **Agency structure is optional.** Clients, projects and teams are layers on top. A fresh install with one server must work end to end without creating a "client" or "project": install the server, enroll an agent, see it on the dashboard. If a default container is needed internally, create it silently (for example a `default` project) and do not show it until a second one exists.
+- **Every feature must make sense for one server.** Agency-only features (several clients, client-facing reports, roles per client) are additions; they never make the single-project flow longer.
+- **Self-host docs start with the single-project case:** one server, one domain behind a reverse proxy with automatic TLS (Caddy example), Telegram alerts.
+- **Docs must warn against monitoring a host from itself.** If `daemon-server` runs on the same VPS it monitors, a VPS outage also takes down the dashboard and the alerts. Recommend running the server on a separate small host, or at least pairing it with an external uptime check.
+- **A public dashboard must be protected:** HTTPS only, a long random admin token (MVP), and a recommendation to also restrict access at the proxy (IP allowlist or an access gateway such as Cloudflare Access). `/docs` can be turned off with `DAEMON_API_DOCS=false`.
+
 ## Architecture
 
 ```
