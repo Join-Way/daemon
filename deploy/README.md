@@ -1,17 +1,39 @@
 # Deploying daemon
 
+This guide covers the most common setup: one product on one VPS, one domain,
+Caddy for HTTPS and Telegram for alerts. You do not need to create a client or
+a project anywhere.
+
+You need:
+
+- a Linux VPS with Docker (Compose v2) and ports 80 and 443 open;
+- a DNS name such as `monitor.example.com` with an `A` record (and `AAAA`, if
+  the host has IPv6) pointing at the control plane;
+- [Caddy](https://caddyserver.com/docs/install) installed on that host.
+
+Read [Do not monitor a host only from itself](#do-not-monitor-a-host-only-from-itself)
+before you pick where the control plane runs.
+
 ## 1. Control plane: one binary + PostgreSQL
 
+Get the repository (or just `deploy/docker-compose.yml` and
+`deploy/.env.example`) onto the host, then:
+
 ```sh
-cp deploy/.env.example deploy/.env      # fill in three secrets: openssl rand -base64 32
+cp deploy/.env.example deploy/.env      # fill in three secrets
+chmod 600 deploy/.env
 docker compose -f deploy/docker-compose.yml up -d
 curl http://127.0.0.1:8080/healthz      # {"status":"ok"}
 ```
 
+Generate each secret separately with `openssl rand -hex 32`. Hex is safe inside
+the database URL that compose builds from `POSTGRES_PASSWORD`.
+
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
 `DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
-To build the image from a checkout instead:
+While the package is private, run `docker login ghcr.io` first with a token
+that has the `read:packages` scope. To build the image from a checkout instead:
 
 ```sh
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
@@ -29,19 +51,25 @@ The server applies database migrations on every start
 (`DAEMON_AUTO_MIGRATE=false` to turn that off and run
 `docker compose run --rm server migrate up` yourself) and serves the web UI at
 `/`, the API spec at `/openapi.yaml` and interactive API docs at `/docs`
-(`DAEMON_API_DOCS=false` hides them). It listens on `127.0.0.1:8080`. Publish
-it through the HTTPS reverse proxy you already run, for example with Caddy:
+(`DAEMON_API_DOCS=false` hides them).
+
+Without Docker, run the `daemon-server` release binary with the same
+`DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+
+### HTTPS with Caddy
+
+The server listens on `127.0.0.1:8080` only. Add this to
+`/etc/caddy/Caddyfile` and run `sudo systemctl reload caddy`:
 
 ```
-daemon.example.com {
+monitor.example.com {
     reverse_proxy 127.0.0.1:8080
 }
 ```
 
-Sign in to the dashboard with `DAEMON_ADMIN_TOKEN`.
-
-Without Docker, run the `daemon-server` release binary with the same
-`DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+Caddy gets and renews the certificate itself. Open
+`https://monitor.example.com` and sign in with `DAEMON_ADMIN_TOKEN`. Then
+[protect the dashboard](#protect-the-dashboard).
 
 ## 2. Operator key, once per operator, on your own machine
 
@@ -73,7 +101,7 @@ Then, on the host:
 
 ```sh
 sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \
-    --server https://daemon.example.com --binary ./daemon-agent
+    --server https://monitor.example.com --binary ./daemon-agent
 ```
 
 Check that the printed fingerprint matches the one from `keygen`. The server
