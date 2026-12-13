@@ -51,6 +51,25 @@ func (q *Queries) DeleteHeartbeatsBefore(ctx context.Context, arg DeleteHeartbea
 	return result.RowsAffected(), nil
 }
 
+const deleteInventoryEventsBefore = `-- name: DeleteInventoryEventsBefore :execrows
+DELETE FROM inventory_events WHERE ctid IN (
+    SELECT e.ctid FROM inventory_events e WHERE e.occurred_at < $1 LIMIT $2
+)
+`
+
+type DeleteInventoryEventsBeforeParams struct {
+	Cutoff time.Time
+	Batch  int32
+}
+
+func (q *Queries) DeleteInventoryEventsBefore(ctx context.Context, arg DeleteInventoryEventsBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInventoryEventsBefore, arg.Cutoff, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMetrics1hBefore = `-- name: DeleteMetrics1hBefore :execrows
 DELETE FROM metrics_1h WHERE ctid IN (
     SELECT m.ctid FROM metrics_1h m WHERE m.bucket < $1 LIMIT $2

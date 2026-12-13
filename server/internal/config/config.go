@@ -35,6 +35,7 @@ type Config struct {
 	Retention5mDays           int
 	Retention1hDays           int
 	RetentionCheckResultsDays int
+	RetentionInventoryDays    int
 }
 
 // TelegramEnabled reports whether alerts are delivered to Telegram. Without a
@@ -70,6 +71,7 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		Retention5mDays:           r.positive("DAEMON_RETENTION_5M_DAYS", 90),
 		Retention1hDays:           r.positive("DAEMON_RETENTION_1H_DAYS", 730),
 		RetentionCheckResultsDays: r.positive("DAEMON_RETENTION_CHECK_RESULTS_DAYS", 30),
+		RetentionInventoryDays:    r.positive("DAEMON_RETENTION_INVENTORY_DAYS", 365),
 	}
 	if c.EnrollToken != "" && c.EnrollToken == c.AdminToken {
 		r.fail("DAEMON_ADMIN_TOKEN must differ from DAEMON_ENROLL_TOKEN")

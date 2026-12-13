@@ -20,3 +20,8 @@ DELETE FROM metrics_5m WHERE ctid IN (
 DELETE FROM metrics_1h WHERE ctid IN (
     SELECT m.ctid FROM metrics_1h m WHERE m.bucket < @cutoff LIMIT @batch
 );
+
+-- name: DeleteInventoryEventsBefore :execrows
+DELETE FROM inventory_events WHERE ctid IN (
+    SELECT e.ctid FROM inventory_events e WHERE e.occurred_at < @cutoff LIMIT @batch
+);

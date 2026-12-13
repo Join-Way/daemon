@@ -36,6 +36,9 @@ func RunRetention(ctx context.Context, pool *pgxpool.Pool, c config.Config, now 
 		{"metrics_1h", func(cutoff time.Time) (int64, error) {
 			return q.DeleteMetrics1hBefore(ctx, db.DeleteMetrics1hBeforeParams{Cutoff: cutoff, Batch: RetentionBatch})
 		}, c.Retention1hDays},
+		{"inventory_events", func(cutoff time.Time) (int64, error) {
+			return q.DeleteInventoryEventsBefore(ctx, db.DeleteInventoryEventsBeforeParams{Cutoff: cutoff, Batch: RetentionBatch})
+		}, c.RetentionInventoryDays},
 	}
 	deleted := map[string]int64{}
 	for _, s := range steps {
