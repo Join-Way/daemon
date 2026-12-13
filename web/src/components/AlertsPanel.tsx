@@ -7,6 +7,8 @@ const KIND_LABEL: Record<AlertOut["kind"], string> = {
   site_down: "Site down",
   cert_expiring: "Certificate expiring",
   domain_expiring: "Domain expiring",
+  security_updates: "Security updates pending",
+  reboot_required: "Reboot required",
 };
 
 function detailLine(alert: AlertOut): string | null {
@@ -17,6 +19,12 @@ function detailLine(alert: AlertOut): string | null {
     case "cert_expiring":
     case "domain_expiring":
       return `${d.days_left} days left${d.url ? ` · ${d.url}` : ""}`;
+    case "security_updates": {
+      const names = Array.isArray(d.packages) ? d.packages.join(", ") : "";
+      return `${d.count} packages${names ? ` · ${names}` : ""}`;
+    }
+    case "reboot_required":
+      return Array.isArray(d.reasons) && d.reasons.length > 0 ? d.reasons.join(", ") : null;
     case "agent_offline":
       return null;
   }
