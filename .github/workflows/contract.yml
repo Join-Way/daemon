@@ -1,5 +1,7 @@
 name: contract
 
+# api/openapi.yaml is the source of truth. Everything generated from it (and
+# from the SQL queries) is committed; this job fails when any of it is stale.
 on:
   push:
     branches: [main]
@@ -9,32 +11,44 @@ permissions:
   contents: read
 
 jobs:
-  openapi:
+  generated:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-go@v6
         with:
-          enable-cache: true
-          cache-dependency-glob: server/uv.lock
-      - name: regenerate api/openapi.json
-        working-directory: server
-        run: |
-          uv sync --locked
-          uv run python -m scripts.export_openapi
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: regenerate web/src/api/schema.d.ts
+      - name: validate api/openapi.yaml
+        working-directory: server
+        run: go test ./internal/api/ -run 'TestOnlyRegisterAndHealthzArePublic|TestEmbeddedSpec'
+      - name: protocol types (oapi-codegen)
+        working-directory: protocol
+        run: |
+          go generate ./...
+          test -z "$(gofmt -l .)"
+          go vet ./...
+      - name: server interface and embedded spec (oapi-codegen)
+        working-directory: server
+        run: go generate ./internal/api/...
+      - name: database code (sqlc)
+        working-directory: server/internal/db
+        run: docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.31.1 generate
+      - name: web types (openapi-typescript)
         working-directory: web
         run: |
           npm ci
           npm run gen:api
-      - name: fail if the committed contract or web types are stale
+      - name: fail if anything generated is stale
         run: |
-          git diff --exit-code -- api/ web/src/api/schema.d.ts || {
-            echo "::error::Contract is stale. Run: (cd server && uv run python -m scripts.export_openapi) && (cd web && npm run gen:api)"
+          git status --porcelain
+          git diff --exit-code || {
+            echo "::error::Generated files are stale. Run: make generate"
             exit 1
           }
+          test -z "$(git status --porcelain)" || { echo "::error::Untracked generated files"; exit 1; }
