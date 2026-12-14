@@ -99,6 +99,32 @@ paths:
               schema: { $ref: "#/components/schemas/AgentList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /api/v1/agents/sparklines:
+    get:
+      operationId: getSparklines
+      tags: [agents]
+      summary: A short metric history of every agent, for the dashboard list.
+      description: |
+        The range is cut into 48 equal time slots and each slot holds the
+        average of the rollup buckets that start in it: 5-minute buckets for
+        24h, 1-hour buckets for 7d. A slot without data is omitted, so a
+        missing point is an outage and a chart should break its line there.
+        Rollups trail the latest heartbeat by a few minutes.
+      security: [{ adminToken: [] }]
+      parameters:
+        - name: range
+          in: query
+          required: false
+          schema: { type: string, enum: [24h, 7d], default: 24h }
+      responses:
+        "200":
+          description: One entry per agent, in the order of the agent list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SparklineList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
   /api/v1/agents/{agent_id}:
     get:
       operationId: getAgent
@@ -500,7 +526,8 @@ components:
     AgentSummary:
       type: object
       required:
-        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required]
+        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required,
+         package_manager, oldest_security_update_at, reboot_required_since]
       properties:
         id: { type: string, format: uuid, x-go-type: string }
         hostname: { type: string }
@@ -530,6 +557,25 @@ components:
           nullable: true
           description: Updates whose major version changes (see PackageUpdateOut.major).
         reboot_required: { type: boolean, nullable: true }
+        package_manager:
+          type: string
+          enum: [apt, dnf, yum, apk]
+          nullable: true
+          description: |
+            The package manager the agent reads updates from; null until it
+            reported one, or for one this list does not know.
+        oldest_security_update_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When the longest-waiting pending security update was first seen;
+            null when there is none or the package manager cannot tell.
+        reboot_required_since:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the pending reboot was first reported; null when none is pending.
 
     AgentList:
       type: object
@@ -663,6 +709,37 @@ components:
         points:
           type: array
           items: { $ref: "#/components/schemas/MetricPoint" }
+
+    SparklinePoint:
+      type: object
+      required: [t, load1_avg, mem_used_pct_avg, disk_used_pct_avg]
+      properties:
+        t: { type: string, format: date-time, description: Start of the time slot. }
+        load1_avg: { type: number, format: double }
+        mem_used_pct_avg: { type: number, format: double, nullable: true }
+        disk_used_pct_avg: { type: number, format: double, nullable: true }
+
+    Sparkline:
+      type: object
+      required: [agent_id, points]
+      properties:
+        agent_id: { type: string, format: uuid, x-go-type: string }
+        points:
+          type: array
+          description: Oldest first; empty when the agent has no rollups in the range.
+          items: { $ref: "#/components/schemas/SparklinePoint" }
+
+    SparklineList:
+      type: object
+      required: [range, step_seconds, from, to, agents]
+      properties:
+        range: { type: string }
+        step_seconds: { type: integer, description: Length of one time slot. }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time, description: End of the last slot. }
+        agents:
+          type: array
+          items: { $ref: "#/components/schemas/Sparkline" }
 
     # --- site checks ------------------------------------------------------------
 

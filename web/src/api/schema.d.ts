@@ -89,6 +89,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/sparklines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short metric history of every agent, for the dashboard list.
+         * @description The range is cut into 48 equal time slots and each slot holds the
+         *     average of the rollup buckets that start in it: 5-minute buckets for
+         *     24h, 1-hour buckets for 7d. A slot without data is omitted, so a
+         *     missing point is an outage and a chart should break its line there.
+         *     Rollups trail the latest heartbeat by a few minutes.
+         */
+        get: operations["getSparklines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/{agent_id}": {
         parameters: {
             query?: never;
@@ -398,6 +422,23 @@ export interface components {
             /** @description Updates whose major version changes (see PackageUpdateOut.major). */
             major_update_count: number | null;
             reboot_required: boolean | null;
+            /**
+             * @description The package manager the agent reads updates from; null until it
+             *     reported one, or for one this list does not know.
+             * @enum {string|null}
+             */
+            package_manager: "apt" | "dnf" | "yum" | "apk" | null;
+            /**
+             * Format: date-time
+             * @description When the longest-waiting pending security update was first seen;
+             *     null when there is none or the package manager cannot tell.
+             */
+            oldest_security_update_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the pending reboot was first reported; null when none is pending.
+             */
+            reboot_required_since: string | null;
         };
         AgentList: {
             agents: components["schemas"]["AgentSummary"][];
@@ -513,6 +554,38 @@ export interface components {
             /** Format: date-time */
             to: string;
             points: components["schemas"]["MetricPoint"][];
+        };
+        SparklinePoint: {
+            /**
+             * Format: date-time
+             * @description Start of the time slot.
+             */
+            t: string;
+            /** Format: double */
+            load1_avg: number;
+            /** Format: double */
+            mem_used_pct_avg: number | null;
+            /** Format: double */
+            disk_used_pct_avg: number | null;
+        };
+        Sparkline: {
+            /** Format: uuid */
+            agent_id: string;
+            /** @description Oldest first; empty when the agent has no rollups in the range. */
+            points: components["schemas"]["SparklinePoint"][];
+        };
+        SparklineList: {
+            range: string;
+            /** @description Length of one time slot. */
+            step_seconds: number;
+            /** Format: date-time */
+            from: string;
+            /**
+             * Format: date-time
+             * @description End of the last slot.
+             */
+            to: string;
+            agents: components["schemas"]["Sparkline"][];
         };
         CheckCreate: {
             name: string;
@@ -730,6 +803,30 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getSparklines: {
+        parameters: {
+            query?: {
+                range?: "24h" | "7d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per agent, in the order of the agent list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SparklineList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
         };
     };
     getAgent: {

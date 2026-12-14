@@ -51,8 +51,14 @@ func testConfig() config.Config {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvAt(t, nil)
+}
+
+// newEnvAt runs the server on the given clock; nil is the real one.
+func newEnvAt(t *testing.T, now func() time.Time) *env {
+	t.Helper()
 	pool := dbtest.Pool(t)
-	s := &Server{Pool: pool, Config: testConfig(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &Server{Pool: pool, Config: testConfig(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now}
 	web := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("spa")) })
 	h, err := NewHandler(s, web)
 	if err != nil {

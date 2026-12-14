@@ -28,6 +28,9 @@ type ServerInterface interface {
 	// RegisterAgent Enroll a host. Returns its identity once.
 	// (POST /api/v1/agents/register)
 	RegisterAgent(w http.ResponseWriter, r *http.Request)
+	// GetSparklines A short metric history of every agent, for the dashboard list.
+	// (GET /api/v1/agents/sparklines)
+	GetSparklines(w http.ResponseWriter, r *http.Request, params GetSparklinesParams)
 	// GetTasks Pending tasks for this agent. Always empty for now.
 	// (GET /api/v1/agents/tasks)
 	GetTasks(w http.ResponseWriter, r *http.Request)
@@ -105,6 +108,39 @@ func (siw *ServerInterfaceWrapper) RegisterAgent(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RegisterAgent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSparklines operation middleware
+func (siw *ServerInterfaceWrapper) GetSparklines(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSparklinesParams
+
+	// ------------- Optional query parameter "range" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range", r.URL.Query(), &params.Range, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSparklines(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -516,6 +552,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agents/heartbeat", wrapper.Heartbeat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/tasks", wrapper.GetTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/sparklines", wrapper.GetSparklines)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/agents/{agent_id}", wrapper.DeleteAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}", wrapper.GetAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/packages", wrapper.ListAgentPackages)
@@ -687,6 +724,65 @@ func (response RegisterAgent401JSONResponse) VisitRegisterAgentResponse(w http.R
 type RegisterAgent422JSONResponse struct{ InvalidJSONResponse }
 
 func (response RegisterAgent422JSONResponse) VisitRegisterAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSparklinesRequestObject struct {
+	Params GetSparklinesParams
+}
+
+type GetSparklinesResponseObject interface {
+	VisitGetSparklinesResponse(w http.ResponseWriter) error
+}
+
+type GetSparklines200JSONResponse SparklineList
+
+func (response GetSparklines200JSONResponse) VisitGetSparklinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSparklines401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetSparklines401JSONResponse) VisitGetSparklinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSparklines422JSONResponse struct{ InvalidJSONResponse }
+
+func (response GetSparklines422JSONResponse) VisitGetSparklinesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
@@ -1378,6 +1474,9 @@ type StrictServerInterface interface {
 	// RegisterAgent Enroll a host. Returns its identity once.
 	// (POST /api/v1/agents/register)
 	RegisterAgent(ctx context.Context, request RegisterAgentRequestObject) (RegisterAgentResponseObject, error)
+	// GetSparklines A short metric history of every agent, for the dashboard list.
+	// (GET /api/v1/agents/sparklines)
+	GetSparklines(ctx context.Context, request GetSparklinesRequestObject) (GetSparklinesResponseObject, error)
 	// GetTasks Pending tasks for this agent. Always empty for now.
 	// (GET /api/v1/agents/tasks)
 	GetTasks(ctx context.Context, request GetTasksRequestObject) (GetTasksResponseObject, error)
@@ -1534,6 +1633,32 @@ func (sh *strictHandler) RegisterAgent(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RegisterAgentResponseObject); ok {
 		if err := validResponse.VisitRegisterAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSparklines operation middleware
+func (sh *strictHandler) GetSparklines(w http.ResponseWriter, r *http.Request, params GetSparklinesParams) {
+	var request GetSparklinesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSparklines(ctx, request.(GetSparklinesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSparklines")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSparklinesResponseObject); ok {
+		if err := validResponse.VisitGetSparklinesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

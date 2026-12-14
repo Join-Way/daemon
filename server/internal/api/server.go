@@ -245,7 +245,8 @@ func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
 		AgentVersion: a.AgentVersion, Status: status, CreatedAt: a.CreatedAt.UTC(),
 		LastSeenAt: utcPtr(a.LastSeenAt), LastMetrics: lm, Capabilities: caps,
 		PackageCount: intPtr(a.PackageCount), PackagesUpdatedAt: utcPtr(a.PackagesUpdatedAt),
-		RebootRequired: a.RebootRequired,
+		RebootRequired: a.RebootRequired, RebootRequiredSince: utcPtr(a.RebootRequiredSince),
+		PackageManager: packageManager(a.PackageManager), OldestSecurityUpdateAt: utcPtr(a.OldestSecurityAt),
 	}
 	// Counts stay null until the agent reported a list once: 0 would claim
 	// "up to date" for a host that was never checked.
@@ -257,6 +258,19 @@ func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
 		}
 	}
 	return out
+}
+
+// packageManager narrows the reported name to the ones the contract lists;
+// anything else is unknown to the dashboard.
+func packageManager(name *string) *protocol.AgentSummaryPackageManager {
+	if name == nil {
+		return nil
+	}
+	m := protocol.AgentSummaryPackageManager(*name)
+	if !m.Valid() {
+		return nil
+	}
+	return &m
 }
 
 // DeleteAgent forgets an agent. Its alerts are dropped without a "back

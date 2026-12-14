@@ -7,6 +7,30 @@ import (
 	"time"
 )
 
+// Defines values for AgentSummaryPackageManager.
+const (
+	Apk AgentSummaryPackageManager = "apk"
+	Apt AgentSummaryPackageManager = "apt"
+	Dnf AgentSummaryPackageManager = "dnf"
+	Yum AgentSummaryPackageManager = "yum"
+)
+
+// Valid indicates whether the value is a known member of the AgentSummaryPackageManager enum.
+func (e AgentSummaryPackageManager) Valid() bool {
+	switch e {
+	case Apk:
+		return true
+	case Apt:
+		return true
+	case Dnf:
+		return true
+	case Yum:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentSummaryStatus.
 const (
 	Offline AgentSummaryStatus = "offline"
@@ -154,6 +178,24 @@ func (e MetricSeriesSource) Valid() bool {
 	}
 }
 
+// Defines values for GetSparklinesParamsRange.
+const (
+	GetSparklinesParamsRangeN24h GetSparklinesParamsRange = "24h"
+	GetSparklinesParamsRangeN7d  GetSparklinesParamsRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the GetSparklinesParamsRange enum.
+func (e GetSparklinesParamsRange) Valid() bool {
+	switch e {
+	case GetSparklinesParamsRangeN24h:
+		return true
+	case GetSparklinesParamsRangeN7d:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetAgentMetricsParamsRange.
 const (
 	GetAgentMetricsParamsRangeN1h  GetAgentMetricsParamsRange = "1h"
@@ -216,11 +258,22 @@ type AgentSummary struct {
 	LastSeenAt   *time.Time   `json:"last_seen_at"`
 
 	// MajorUpdateCount Updates whose major version changes (see PackageUpdateOut.major).
-	MajorUpdateCount  *int       `json:"major_update_count"`
-	Os                string     `json:"os"`
-	PackageCount      *int       `json:"package_count"`
-	PackagesUpdatedAt *time.Time `json:"packages_updated_at"`
-	RebootRequired    *bool      `json:"reboot_required"`
+	MajorUpdateCount *int `json:"major_update_count"`
+
+	// OldestSecurityUpdateAt When the longest-waiting pending security update was first seen;
+	// null when there is none or the package manager cannot tell.
+	OldestSecurityUpdateAt *time.Time `json:"oldest_security_update_at"`
+	Os                     string     `json:"os"`
+	PackageCount           *int       `json:"package_count"`
+
+	// PackageManager The package manager the agent reads updates from; null until it
+	// reported one, or for one this list does not know.
+	PackageManager    *AgentSummaryPackageManager `json:"package_manager"`
+	PackagesUpdatedAt *time.Time                  `json:"packages_updated_at"`
+	RebootRequired    *bool                       `json:"reboot_required"`
+
+	// RebootRequiredSince When the pending reboot was first reported; null when none is pending.
+	RebootRequiredSince *time.Time `json:"reboot_required_since"`
 
 	// SecurityUpdateCount null also when the package manager cannot tell security updates apart (apk).
 	SecurityUpdateCount *int               `json:"security_update_count"`
@@ -229,6 +282,10 @@ type AgentSummary struct {
 	// UpdateCount Pending updates; null until the agent reported them once.
 	UpdateCount *int `json:"update_count"`
 }
+
+// AgentSummaryPackageManager The package manager the agent reads updates from; null until it
+// reported one, or for one this list does not know.
+type AgentSummaryPackageManager string
 
 // AgentSummaryStatus defines model for AgentSummary.Status.
 type AgentSummaryStatus string
@@ -487,6 +544,37 @@ type RegisterResponse struct {
 	AgentToken string `json:"agent_token"`
 }
 
+// Sparkline defines model for Sparkline.
+type Sparkline struct {
+	AgentId string `json:"agent_id"`
+
+	// Points Oldest first; empty when the agent has no rollups in the range.
+	Points []SparklinePoint `json:"points"`
+}
+
+// SparklineList defines model for SparklineList.
+type SparklineList struct {
+	Agents []Sparkline `json:"agents"`
+	From   time.Time   `json:"from"`
+	Range  string      `json:"range"`
+
+	// StepSeconds Length of one time slot.
+	StepSeconds int `json:"step_seconds"`
+
+	// To End of the last slot.
+	To time.Time `json:"to"`
+}
+
+// SparklinePoint defines model for SparklinePoint.
+type SparklinePoint struct {
+	DiskUsedPctAvg *float64 `json:"disk_used_pct_avg"`
+	Load1Avg       float64  `json:"load1_avg"`
+	MemUsedPctAvg  *float64 `json:"mem_used_pct_avg"`
+
+	// T Start of the time slot.
+	T time.Time `json:"t"`
+}
+
 // Task A unit of work for the agent. Mutating kinds carry an operator-signed
 // envelope (ADR-0001); the server relays envelope_b64, key_id and sig_b64
 // untouched and never produces them itself.
@@ -557,6 +645,14 @@ type NotFound = Error
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
+
+// GetSparklinesParams defines parameters for GetSparklines.
+type GetSparklinesParams struct {
+	Range *GetSparklinesParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetSparklinesParamsRange defines parameters for GetSparklines.
+type GetSparklinesParamsRange string
 
 // ListInventoryEventsParams defines parameters for ListInventoryEvents.
 type ListInventoryEventsParams struct {

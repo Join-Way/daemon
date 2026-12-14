@@ -81,3 +81,37 @@ SELECT * FROM metrics_5m WHERE agent_id = $1 AND bucket >= @since ORDER BY bucke
 
 -- name: ListMetrics1hSince :many
 SELECT * FROM metrics_1h WHERE agent_id = $1 AND bucket >= @since ORDER BY bucket;
+
+-- name: Sparkline5m :many
+-- Every agent's buckets in [from, to), averaged into slots of equal length
+-- counted from from_time. Averages are weighted by the sample count, and
+-- returned as sum and weight so that an unreadable source stays unknown.
+SELECT agent_id,
+       date_bin(make_interval(secs => @step_seconds::float8), bucket, @from_time::timestamptz)::timestamptz AS slot,
+       sum(sample_count)::float8 AS samples,
+       sum(load1_avg * sample_count)::float8 AS load1_sum,
+       coalesce(sum(mem_used_pct_avg * sample_count), 0)::float8 AS mem_sum,
+       coalesce(sum(sample_count) FILTER (WHERE mem_used_pct_avg IS NOT NULL), 0)::float8 AS mem_samples,
+       coalesce(sum(disk_used_pct_avg * sample_count), 0)::float8 AS disk_sum,
+       coalesce(sum(sample_count) FILTER (WHERE disk_used_pct_avg IS NOT NULL), 0)::float8 AS disk_samples
+FROM metrics_5m
+WHERE bucket >= @from_time AND bucket < @to_time
+GROUP BY agent_id, slot
+ORDER BY agent_id, slot;
+
+-- name: Sparkline1h :many
+-- Every agent's buckets in [from, to), averaged into slots of equal length
+-- counted from from_time. Averages are weighted by the sample count, and
+-- returned as sum and weight so that an unreadable source stays unknown.
+SELECT agent_id,
+       date_bin(make_interval(secs => @step_seconds::float8), bucket, @from_time::timestamptz)::timestamptz AS slot,
+       sum(sample_count)::float8 AS samples,
+       sum(load1_avg * sample_count)::float8 AS load1_sum,
+       coalesce(sum(mem_used_pct_avg * sample_count), 0)::float8 AS mem_sum,
+       coalesce(sum(sample_count) FILTER (WHERE mem_used_pct_avg IS NOT NULL), 0)::float8 AS mem_samples,
+       coalesce(sum(disk_used_pct_avg * sample_count), 0)::float8 AS disk_sum,
+       coalesce(sum(sample_count) FILTER (WHERE disk_used_pct_avg IS NOT NULL), 0)::float8 AS disk_samples
+FROM metrics_1h
+WHERE bucket >= @from_time AND bucket < @to_time
+GROUP BY agent_id, slot
+ORDER BY agent_id, slot;
