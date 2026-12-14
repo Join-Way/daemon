@@ -393,6 +393,7 @@ export interface components {
             packages_updated_at: string | null;
             /** @description Pending updates; null until the agent reported them once. */
             update_count: number | null;
+            /** @description null also when the package manager cannot tell security updates apart (apk). */
             security_update_count: number | null;
             /** @description Updates whose major version changes (see PackageUpdateOut.major). */
             major_update_count: number | null;
@@ -410,9 +411,10 @@ export interface components {
             origin: string;
             security: boolean | null;
             /**
-             * @description The leading version number goes up (for 0.x, the second one), so
+             * @description The leading number of a dotted version goes up (18.x → 20.x), so
              *     the update may break APIs or configuration. A heuristic computed
-             *     by the server; calendar versions such as 2024a never count.
+             *     by the server: 0.x bumps, plain counters and calendar versions
+             *     such as 2024a never count.
              */
             major: boolean;
             /**
@@ -555,7 +557,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring";
+            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required";
             /** @enum {string} */
             severity: "warning" | "critical";
             subject: string;

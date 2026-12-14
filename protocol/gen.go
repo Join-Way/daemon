@@ -27,10 +27,12 @@ func (e AgentSummaryStatus) Valid() bool {
 
 // Defines values for AlertOutKind.
 const (
-	AgentOffline   AlertOutKind = "agent_offline"
-	CertExpiring   AlertOutKind = "cert_expiring"
-	DomainExpiring AlertOutKind = "domain_expiring"
-	SiteDown       AlertOutKind = "site_down"
+	AgentOffline    AlertOutKind = "agent_offline"
+	CertExpiring    AlertOutKind = "cert_expiring"
+	DomainExpiring  AlertOutKind = "domain_expiring"
+	RebootRequired  AlertOutKind = "reboot_required"
+	SecurityUpdates AlertOutKind = "security_updates"
+	SiteDown        AlertOutKind = "site_down"
 )
 
 // Valid indicates whether the value is a known member of the AlertOutKind enum.
@@ -41,6 +43,10 @@ func (e AlertOutKind) Valid() bool {
 	case CertExpiring:
 		return true
 	case DomainExpiring:
+		return true
+	case RebootRequired:
+		return true
+	case SecurityUpdates:
 		return true
 	case SiteDown:
 		return true
@@ -210,11 +216,13 @@ type AgentSummary struct {
 	LastSeenAt   *time.Time   `json:"last_seen_at"`
 
 	// MajorUpdateCount Updates whose major version changes (see PackageUpdateOut.major).
-	MajorUpdateCount    *int               `json:"major_update_count"`
-	Os                  string             `json:"os"`
-	PackageCount        *int               `json:"package_count"`
-	PackagesUpdatedAt   *time.Time         `json:"packages_updated_at"`
-	RebootRequired      *bool              `json:"reboot_required"`
+	MajorUpdateCount  *int       `json:"major_update_count"`
+	Os                string     `json:"os"`
+	PackageCount      *int       `json:"package_count"`
+	PackagesUpdatedAt *time.Time `json:"packages_updated_at"`
+	RebootRequired    *bool      `json:"reboot_required"`
+
+	// SecurityUpdateCount null also when the package manager cannot tell security updates apart (apk).
 	SecurityUpdateCount *int               `json:"security_update_count"`
 	Status              AgentSummaryStatus `json:"status"`
 
@@ -455,9 +463,10 @@ type PackageUpdateOut struct {
 	// FirstSeenAt When this package first had a pending update; kept while newer candidates arrive.
 	FirstSeenAt time.Time `json:"first_seen_at"`
 
-	// Major The leading version number goes up (for 0.x, the second one), so
+	// Major The leading number of a dotted version goes up (18.x → 20.x), so
 	// the update may break APIs or configuration. A heuristic computed
-	// by the server; calendar versions such as 2024a never count.
+	// by the server: 0.x bumps, plain counters and calendar versions
+	// such as 2024a never count.
 	Major    bool   `json:"major"`
 	Name     string `json:"name"`
 	Origin   string `json:"origin"`

@@ -18,8 +18,11 @@ func TestIsMajor(t *testing.T) {
 		{"18.19.0-1nodesource1", "20.11.0-1nodesource1", true},
 		{"5:24.0.7-1~debian.12~bookworm", "5:25.0.0-1~debian.12~bookworm", true},
 		{"1:3.0.7-25.el9", "1:4.0.1-1.el9", true},
-		{"0.9.1-1", "0.10.0-1", true}, // 0.x: the minor is the major
-		{"0.9.1-1", "0.9.2-1", false},
+		// Routine bumps that only look big (seen on Debian 12 and Rocky 9).
+		{"0.9.1-1", "0.10.0-1", false},
+		{"0.24.1-2.el9", "0.26.4-1.el9_8", false},
+		{"0.189-3.el9", "0.195-1.el9.rocky.0.1", false},
+		{"35", "37~deb12u1", false},
 		// Calendar versions never count.
 		{"2024a-0+deb12u1", "2026f-0+deb12u1", false},
 		{"20240226-r0", "20261020-r0", false},

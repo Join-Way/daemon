@@ -22,6 +22,10 @@ var titles = map[string]map[titleKey]string{
 		{KindCertExpiring, "resolved"}:   "TLS certificate renewed",
 		{KindDomainExpiring, "open"}:     "Domain expires in %v days",
 		{KindDomainExpiring, "resolved"}: "Domain renewed",
+		{KindSecurityUpdate, "open"}:     "Security updates pending",
+		{KindSecurityUpdate, "resolved"}: "Security updates installed",
+		{KindRebootPending, "open"}:      "Reboot required",
+		{KindRebootPending, "resolved"}:  "Reboot no longer required",
 	},
 	"ru": {
 		{KindAgentOffline, "open"}:       "Сервер не на связи",
@@ -32,12 +36,22 @@ var titles = map[string]map[titleKey]string{
 		{KindCertExpiring, "resolved"}:   "TLS-сертификат обновлён",
 		{KindDomainExpiring, "open"}:     "Домен истекает через %v дн.",
 		{KindDomainExpiring, "resolved"}: "Домен продлён",
+		{KindSecurityUpdate, "open"}:     "Не установлены обновления безопасности",
+		{KindSecurityUpdate, "resolved"}: "Обновления безопасности установлены",
+		{KindRebootPending, "open"}:      "Нужна перезагрузка",
+		{KindRebootPending, "resolved"}:  "Перезагрузка больше не нужна",
 	},
 }
 
 var labels = map[string]map[string]string{
-	"en": {"last_seen": "Last heartbeat", "error": "Error", "expires": "Expires", "duration": "Lasted"},
-	"ru": {"last_seen": "Последний heartbeat", "error": "Ошибка", "expires": "Истекает", "duration": "Длилось"},
+	"en": {
+		"last_seen": "Last heartbeat", "error": "Error", "expires": "Expires", "duration": "Lasted",
+		"packages": "Packages", "pending_since": "Pending since", "reasons": "Because of", "more": "more",
+	},
+	"ru": {
+		"last_seen": "Последний heartbeat", "error": "Ошибка", "expires": "Истекает", "duration": "Длилось",
+		"packages": "Пакеты", "pending_since": "Ждёт с", "reasons": "Из-за", "more": "ещё",
+	},
 }
 
 // Message is what Render needs to know about an alert.
@@ -87,11 +101,41 @@ func Render(m Message, event, lang string) string {
 			}
 		case KindCertExpiring, KindDomainExpiring:
 			lines = append(lines, fmt.Sprintf("%s: %s", l["expires"], fmtTime(d["expires_at"])))
+		case KindSecurityUpdate:
+			count, _ := d["count"].(float64)
+			lines = append(lines,
+				fmt.Sprintf("%s: %s", l["packages"], nameList(d["packages"], int(count), l["more"])),
+				fmt.Sprintf("%s: %s", l["pending_since"], fmtTime(d["pending_since"])))
+		case KindRebootPending:
+			lines = append(lines, fmt.Sprintf("%s: %s", l["pending_since"], fmtTime(d["pending_since"])))
+			if reasons, ok := d["reasons"].([]any); ok && len(reasons) > 0 {
+				lines = append(lines, fmt.Sprintf("%s: %s", l["reasons"], nameList(d["reasons"], len(reasons), l["more"])))
+			}
 		}
 	} else if m.ResolvedAt != nil && (m.Kind == KindAgentOffline || m.Kind == KindSiteDown) {
 		lines = append(lines, fmt.Sprintf("%s: %s", l["duration"], duration(m.OpenedAt, *m.ResolvedAt, lang)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// nameList prints up to five names from a JSON list, escaped, and how many
+// more there are out of total: "libc6, curl (+3 more)".
+func nameList(v any, total int, more string) string {
+	items, _ := v.([]any)
+	var names []string
+	for _, it := range items {
+		if s, ok := it.(string); ok && len(names) < 5 {
+			names = append(names, html.EscapeString(s))
+		}
+	}
+	out := strings.Join(names, ", ")
+	if out == "" {
+		out = "—"
+	}
+	if rest := total - len(names); rest > 0 {
+		out += fmt.Sprintf(" (+%d %s)", rest, more)
+	}
+	return out
 }
 
 func fmtTime(v any) string {

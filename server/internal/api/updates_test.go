@@ -257,3 +257,22 @@ func TestAgentDetailEndpointsNeedAdminAndAnAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityCountIsUnknownWithoutSecurityData(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.register("web-1")
+	r := report(upd("busybox", "1.36.1-r28", "1.36.1-r31", nil))
+	r["manager"] = "apk"
+	e.heartbeat(token, map[string]any{"updates": r})
+	a := e.agents()[0]
+	if v, present := a["security_update_count"]; !present || v != nil || a["update_count"] != float64(1) {
+		t.Fatalf("%v", a)
+	}
+	// No updates at all: zero security updates is a fact, not a guess.
+	r = report()
+	r["manager"] = "apk"
+	e.heartbeat(token, map[string]any{"updates": r})
+	if a := e.agents()[0]; a["security_update_count"] != float64(0) {
+		t.Fatalf("%v", a)
+	}
+}

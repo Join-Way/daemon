@@ -521,7 +521,10 @@ components:
           type: integer
           nullable: true
           description: Pending updates; null until the agent reported them once.
-        security_update_count: { type: integer, nullable: true }
+        security_update_count:
+          type: integer
+          nullable: true
+          description: null also when the package manager cannot tell security updates apart (apk).
         major_update_count:
           type: integer
           nullable: true
@@ -550,9 +553,10 @@ components:
         major:
           type: boolean
           description: |
-            The leading version number goes up (for 0.x, the second one), so
+            The leading number of a dotted version goes up (18.x → 20.x), so
             the update may break APIs or configuration. A heuristic computed
-            by the server; calendar versions such as 2024a never count.
+            by the server: 0.x bumps, plain counters and calendar versions
+            such as 2024a never count.
         first_seen_at:
           type: string
           format: date-time
@@ -718,7 +722,9 @@ components:
       required: [id, kind, severity, subject, details, opened_at, resolved_at]
       properties:
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [agent_offline, site_down, cert_expiring, domain_expiring] }
+        kind:
+          type: string
+          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required]
         severity: { type: string, enum: [warning, critical] }
         subject: { type: string }
         details: { type: object, additionalProperties: true }

@@ -32,6 +32,7 @@ unit. It has no capabilities. Its only writable path is
 |---|---|---|---|
 | Metrics (`/proc`, `statfs`), OS info | nothing | — | on |
 | Package inventory (`dpkg-query`, `rpm -qa`, `apk`) | nothing | — | on |
+| Pending updates (`apt-get -s`, `dnf -C check-update`, `apk list --upgradable`), reboot status | nothing: reads the package manager's local metadata, never refreshes it (ADR-0005) | — | on |
 | Listening ports (`/proc/net/tcp*`) | nothing | — | on (Дежурный) |
 | Port → owning process for other users' processes | `CAP_SYS_PTRACE` or root | not granted; ports are reported without owners | off |
 | Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | on (Дежурный) |

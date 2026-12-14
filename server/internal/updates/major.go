@@ -12,26 +12,22 @@ import (
 const calendarVersion = 1000
 
 // IsMajor reports whether going from current to candidate raises the major
-// version: the leading number of the upstream version, or for 0.x the
-// second one. Epochs and packaging revisions are ignored. A package that is
-// not installed yet (current == "") is not a major update, and neither is a
-// version this heuristic cannot read.
+// version: the leading number of a dotted upstream version ("18.19.0").
+// Epochs and packaging revisions are ignored. Not major: a package that is
+// not installed yet (current == ""), a version this heuristic cannot read,
+// a plain counter without dots (usr-is-merged 35 → 37), and a 0.x minor
+// bump: long-lived 0.x projects (elfutils 0.189 → 0.195, p11-kit 0.24 →
+// 0.26) ship routine distribution updates that way.
 func IsMajor(current, candidate string) bool {
 	if current == "" {
 		return false
 	}
 	cur, ok1 := leadingNumbers(upstream(current))
 	cand, ok2 := leadingNumbers(upstream(candidate))
-	if !ok1 || !ok2 || cur[0] >= calendarVersion || cand[0] >= calendarVersion {
+	if !ok1 || !ok2 || len(cur) < 2 || len(cand) < 2 || cur[0] >= calendarVersion || cand[0] >= calendarVersion {
 		return false
 	}
-	if cand[0] != cur[0] {
-		return cand[0] > cur[0]
-	}
-	if cur[0] == 0 && len(cur) > 1 && len(cand) > 1 {
-		return cand[1] > cur[1]
-	}
-	return false
+	return cand[0] > cur[0]
 }
 
 // upstream strips the epoch ("1:") and the packaging revision (after the

@@ -165,6 +165,15 @@ You get a message when a problem opens and when it is resolved:
 | Site down | `DAEMON_CHECK_FAILURES_TO_DOWN` (2) failed checks in a row |
 | TLS certificate expiring | `DAEMON_CERT_WARN_DAYS` (14) or fewer left |
 | Domain expiring | `DAEMON_DOMAIN_WARN_DAYS` (30) or fewer left |
+| Security updates not installed | a security update waits longer than `DAEMON_SECURITY_UPDATE_WARN_DAYS` (3) |
+| Reboot required | the host waits for a reboot longer than `DAEMON_REBOOT_WARN_DAYS` (7) |
+
+Updates are read from the host's package manager as it already knows them;
+the agent never runs `apt-get update` or `dnf makecache` (that needs root and
+changes the host). Keep the host's own refresh enabled (on Debian and Ubuntu
+`apt-daily.timer` or `unattended-upgrades`, on RHEL `dnf-makecache.timer`,
+on Alpine a cron job with `apk update`). The server page shows how old the
+package lists are, so a host that never refreshes them is visible.
 
 Add your site on the **Sites** tab. To test delivery, stop the agent on a host
 (`sudo systemctl stop daemon-agent`), wait about two minutes, then start it

@@ -53,3 +53,22 @@ WHERE id = $1;
 UPDATE notifications
 SET attempts = $2, next_attempt_at = $3, last_error = $4
 WHERE id = $1;
+
+-- name: ListSecurityUpdateBacklog :many
+-- Agents with security updates pending since before the cutoff: how many,
+-- since when, and the first few package names.
+SELECT a.id, a.hostname,
+       count(*)::integer AS pending,
+       min(u.first_seen_at)::timestamptz AS oldest,
+       (array_agg(u.name ORDER BY u.first_seen_at, u.name))[1:5]::text[] AS sample
+FROM agents a
+JOIN package_updates u ON u.agent_id = a.id
+WHERE u.security AND u.first_seen_at < $1
+GROUP BY a.id, a.hostname
+ORDER BY a.id;
+
+-- name: ListPendingReboots :many
+-- Agents that have needed a reboot since before the cutoff.
+SELECT id, hostname, reboot_required_since, reboot_reasons FROM agents
+WHERE reboot_required AND reboot_required_since < $1
+ORDER BY id;

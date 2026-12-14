@@ -72,3 +72,29 @@ func TestDaysLeftRoundsDown(t *testing.T) {
 		t.Error("DaysLeft must round down")
 	}
 }
+
+func TestUpdateAndRebootMessages(t *testing.T) {
+	sec := Message{Kind: KindSecurityUpdate, Severity: SeverityWarning, Subject: "web-1",
+		Details: []byte(`{"count": 7, "pending_since": "2026-12-09T08:00:00Z",
+			"packages": ["openssl", "libc6", "curl", "libssl3", "<b>", "zlib1g"]}`)}
+	got := Render(sec, EventOpened, "en")
+	for _, want := range []string{"🟠 <b>Security updates pending</b>: web-1",
+		"Packages: openssl, libc6, curl, libssl3, &lt;b&gt; (+2 more)", "Pending since: 2026-12-09 08:00 UTC"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	if got := Render(sec, EventOpened, "ru"); !strings.Contains(got, "Не установлены обновления безопасности") || !strings.Contains(got, "(+2 ещё)") {
+		t.Errorf("ru:\n%s", got)
+	}
+
+	reboot := Message{Kind: KindRebootPending, Severity: SeverityWarning, Subject: "web-1",
+		Details: []byte(`{"pending_since": "2026-12-01T00:00:00Z", "reasons": ["linux-image-6.1.0-21-amd64"]}`)}
+	got = Render(reboot, EventOpened, "ru")
+	if !strings.Contains(got, "Нужна перезагрузка") || !strings.Contains(got, "Из-за: linux-image-6.1.0-21-amd64") {
+		t.Errorf("reboot ru:\n%s", got)
+	}
+	if got := Render(reboot, EventResolved, "en"); !strings.Contains(got, "✅ <b>Reboot no longer required</b>: web-1") {
+		t.Errorf("resolved:\n%s", got)
+	}
+}

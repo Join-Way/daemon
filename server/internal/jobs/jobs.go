@@ -188,7 +188,10 @@ type evaluateAlertsWorker struct {
 
 // Thresholds returns the alert thresholds from the configuration.
 func Thresholds(c config.Config) alerts.Thresholds {
-	return alerts.Thresholds{OfflineAfter: c.OfflineAfter, CertWarnDays: c.CertWarnDays, DomainWarnDays: c.DomainWarnDays}
+	return alerts.Thresholds{
+		OfflineAfter: c.OfflineAfter, CertWarnDays: c.CertWarnDays, DomainWarnDays: c.DomainWarnDays,
+		SecurityUpdateWarnDays: c.SecurityUpdateWarnDays, RebootWarnDays: c.RebootWarnDays,
+	}
 }
 
 func (w *evaluateAlertsWorker) Work(ctx context.Context, _ *river.Job[EvaluateAlertsArgs]) error {
