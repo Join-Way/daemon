@@ -43,6 +43,8 @@ type runner struct {
 	st            state.State
 	pinned        []keys.Key
 	lastInventory time.Time
+	// packageStamp is collect.PackageStateStamp at the last inventory.
+	packageStamp time.Time
 }
 
 // Run enrolls if needed and then runs the heartbeat loop until ctx is done.
@@ -161,7 +163,9 @@ func (r *runner) tick(ctx context.Context) error {
 		Metrics:      client.Metrics(c.Metrics(r.cfg.Disk)),
 		Capabilities: &caps,
 	}
-	inventoryDue := r.lastInventory.IsZero() || time.Since(r.lastInventory) >= r.cfg.InventoryInterval
+	stamp := c.PackageStateStamp()
+	inventoryDue := r.lastInventory.IsZero() || time.Since(r.lastInventory) >= r.cfg.InventoryInterval ||
+		!stamp.Equal(r.packageStamp)
 	if inventoryDue {
 		pkgs, err := c.Packages(ctx)
 		if err != nil {
@@ -170,13 +174,20 @@ func (r *runner) tick(ctx context.Context) error {
 			wire := client.Packages(pkgs)
 			req.Packages = &wire
 		}
+		// Pending updates and the reboot state travel with the inventory.
+		if rep := c.Updates(ctx, pkgs); rep != nil {
+			if rep.Error != "" {
+				r.log.Warn("pending updates unavailable", "manager", rep.Manager, "err", rep.Error)
+			}
+			req.Updates = client.Updates(rep)
+		}
 	}
 
 	if err := r.api.Heartbeat(ctx, r.st.AgentToken, req); err != nil {
 		return r.wrap(err)
 	}
 	if req.Packages != nil {
-		r.lastInventory = time.Now()
+		r.lastInventory, r.packageStamp = time.Now(), stamp
 	}
 
 	tasks, err := r.api.Tasks(ctx, r.st.AgentToken)

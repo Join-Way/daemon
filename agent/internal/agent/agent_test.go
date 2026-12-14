@@ -283,3 +283,91 @@ func TestAuthorizeDefaultsToDeny(t *testing.T) {
 		})
 	}
 }
+
+func TestInventoryCarriesPendingUpdates(t *testing.T) {
+	f := newFakeServer(t)
+	cfg := testConfig(t, f.srv.URL)
+	cfg.Once = false
+	cfg.Collector.LookPath = func(name string) bool { return name == "dpkg-query" || name == "apt-get" }
+	cfg.Collector.Run = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		if name == "apt-get" {
+			return []byte("Inst libc6 [2.36-9] (2.36-9+deb12u15 Debian-Security:12/stable-security [amd64])\n"), nil
+		}
+		return []byte(dpkgSample), nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, cfg) }()
+	deadline := time.After(5 * time.Second)
+	for len(f.got()) < 2 {
+		select {
+		case <-deadline:
+			t.Fatal("no second heartbeat")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	got := f.got()
+	u := got[0].Updates
+	if u == nil || u.Manager != "apt" || u.Error != nil || len(u.Updates) != 1 || u.Updates[0].Name != "libc6" ||
+		u.Updates[0].Security == nil || !*u.Updates[0].Security {
+		t.Fatalf("first heartbeat updates = %+v", u)
+	}
+	if got[1].Updates != nil {
+		t.Error("updates must travel with the inventory only")
+	}
+}
+
+func TestPackageChangeSendsInventoryEarly(t *testing.T) {
+	f := newFakeServer(t)
+	cfg := testConfig(t, f.srv.URL)
+	cfg.Once = false
+	status := filepath.Join(cfg.Collector.Root, "var", "lib", "dpkg", "status")
+	if err := os.MkdirAll(filepath.Dir(status), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(status, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, cfg) }()
+
+	wait := func(n int) {
+		deadline := time.After(5 * time.Second)
+		for len(f.got()) < n {
+			select {
+			case <-deadline:
+				t.Fatalf("only %d heartbeats", len(f.got()))
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	wait(3)
+	// "apt upgrade" ran: the dpkg database changed.
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(status, later, later); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.got())
+	wait(before + 3)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	withInventory := 0
+	for _, hb := range f.got() {
+		if hb.Packages != nil {
+			withInventory++
+		}
+	}
+	if withInventory != 2 {
+		t.Fatalf("%d heartbeats carried the inventory, want 2 (start and after the change)", withInventory)
+	}
+}

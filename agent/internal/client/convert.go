@@ -2,6 +2,7 @@ package client
 
 import (
 	"math"
+	"unicode/utf8"
 
 	"github.com/join-way/daemon/agent/internal/collect"
 	"github.com/join-way/daemon/protocol"
@@ -42,4 +43,76 @@ func clamp64(v uint64) int64 {
 		return math.MaxInt64
 	}
 	return int64(v)
+}
+
+// Limits of an updates report in api/openapi.yaml. The server rejects a
+// heartbeat that breaks one, so the report is trimmed to fit instead.
+const (
+	maxUpdates        = 50000
+	maxUpdateName     = 512
+	maxUpdateVersion  = 256
+	maxUpdateArch     = 32
+	maxUpdateOrigin   = 256
+	maxUpdateError    = 500
+	maxManager        = 32
+	maxRebootReasons  = 100
+	maxRebootReasonSz = 200
+)
+
+// Updates converts an updates report to the wire type. An entry whose name,
+// version or arch does not fit is dropped (a cut-off version would be
+// wrong); free text such as the origin, the error and reboot reasons is
+// shortened.
+func Updates(r *collect.UpdatesReport) *protocol.UpdatesReport {
+	if r == nil {
+		return nil
+	}
+	out := &protocol.UpdatesReport{
+		Manager:             clip(r.Manager, maxManager),
+		MetadataRefreshedAt: r.MetadataAt,
+		Updates:             []protocol.PackageUpdate{},
+		RebootRequired:      r.Reboot.Required,
+	}
+	if r.Error != "" {
+		e := clip(r.Error, maxUpdateError)
+		out.Error = &e
+	}
+	for _, u := range r.Updates {
+		if len(out.Updates) == maxUpdates {
+			break
+		}
+		if u.Name == "" || len(u.Name) > maxUpdateName || u.CandidateVersion == "" ||
+			len(u.CandidateVersion) > maxUpdateVersion || len(u.CurrentVersion) > maxUpdateVersion ||
+			len(u.Arch) > maxUpdateArch {
+			continue
+		}
+		arch, origin := u.Arch, clip(u.Origin, maxUpdateOrigin)
+		p := protocol.PackageUpdate{
+			Name: u.Name, Arch: &arch, CandidateVersion: u.CandidateVersion, Origin: &origin, Security: u.Security,
+		}
+		if u.CurrentVersion != "" {
+			v := u.CurrentVersion
+			p.CurrentVersion = &v
+		}
+		out.Updates = append(out.Updates, p)
+	}
+	if len(r.Reboot.Reasons) > 0 {
+		reasons := make([]string, 0, min(len(r.Reboot.Reasons), maxRebootReasons))
+		for _, s := range r.Reboot.Reasons[:min(len(r.Reboot.Reasons), maxRebootReasons)] {
+			reasons = append(reasons, clip(s, maxRebootReasonSz))
+		}
+		out.RebootReasons = &reasons
+	}
+	return out
+}
+
+// clip shortens s to at most n bytes without splitting a UTF-8 character.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
