@@ -141,9 +141,7 @@ function Notices({
         <div
           key={n.key}
           className={`rounded-lg border p-3 text-sm ${
-            n.tone === "crit"
-              ? "border-destructive/40 bg-destructive/5"
-              : "border-amber-500/40 bg-amber-500/5"
+            n.tone === "crit" ? "border-crit/40 bg-crit/12" : "border-warn/40 bg-warn/12"
           }`}
         >
           {n.text}

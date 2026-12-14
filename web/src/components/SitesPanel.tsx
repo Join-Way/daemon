@@ -18,8 +18,8 @@ import { levelClass } from "./levels";
 
 function StatusBadge({ check }: { check: CheckOut }) {
   const variants = {
-    up: { variant: "secondary", dot: "bg-emerald-500", label: "up" },
-    down: { variant: "destructive", dot: "bg-destructive", label: "down" },
+    up: { variant: "secondary", dot: "bg-ok", label: "up" },
+    down: { variant: "destructive", dot: "bg-crit", label: "down" },
     pending: { variant: "outline", dot: "bg-muted-foreground", label: "pending" },
   } as const;
   const v = variants[check.status];

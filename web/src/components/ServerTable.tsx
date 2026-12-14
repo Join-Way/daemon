@@ -65,7 +65,7 @@ function UpdatesCell({ agent }: { agent: AgentSummary }) {
         </Badge>
       )}
       {agent.reboot_required && (
-        <Badge variant="outline" title="The host waits for a reboot">
+        <Badge variant="warn" title="The host waits for a reboot">
           reboot
         </Badge>
       )}
