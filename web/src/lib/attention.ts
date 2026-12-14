@@ -35,7 +35,7 @@ type Manager = NonNullable<AgentSummary["package_manager"]>;
 const UPGRADE: Record<Manager, string> = {
   apt: "sudo apt-get update && sudo apt-get upgrade",
   dnf: "sudo dnf upgrade --security",
-  yum: "sudo dnf upgrade --security",
+  yum: "sudo yum update --security",
   apk: "sudo apk upgrade",
 };
 
