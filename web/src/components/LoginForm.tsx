@@ -1,7 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { fetchAgents, UnauthorizedError } from "@/api/client";
+import { LogoMark } from "@/components/LogoMark";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -31,12 +32,15 @@ export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <LogoMark className="size-12" />
+        <h1 className="text-2xl font-bold tracking-tight">daemon</h1>
+        <p className="text-sm text-muted-foreground">
+          Enter the admin token (<code>DAEMON_ADMIN_TOKEN</code>).
+        </p>
+      </div>
       <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-xl">daemon</CardTitle>
-          <CardDescription>Enter the admin token (DAEMON_ADMIN_TOKEN).</CardDescription>
-        </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">

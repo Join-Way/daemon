@@ -1,6 +1,14 @@
 import type { AlertOut } from "@/api/client";
-import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { formatAgo } from "@/lib/format";
+import { SeverityChip } from "./SeverityChip";
 
 const KIND_LABEL: Record<AlertOut["kind"], string> = {
   agent_offline: "Server offline",
@@ -42,39 +50,49 @@ export function AlertsPanel({
   return (
     <div className="flex flex-col gap-4">
       {!telegramEnabled && (
-        <div className="bg-muted text-muted-foreground rounded-lg p-4 text-sm">
+        <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
           Telegram is not configured, so alerts are only shown here. Set{" "}
-          <code>DAEMON_TELEGRAM_BOT_TOKEN</code> and <code>DAEMON_TELEGRAM_CHAT_ID</code> on the
-          server to get them in your team chat.
+          <code className="wrap-anywhere">DAEMON_TELEGRAM_BOT_TOKEN</code> and{" "}
+          <code className="wrap-anywhere">DAEMON_TELEGRAM_CHAT_ID</code> on the server to get them
+          in your team chat.
         </div>
       )}
       {alerts.length === 0 ? (
-        <div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
+        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
           No open alerts. All servers and sites look fine.
         </div>
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {alerts.map((a) => {
-            const detail = detailLine(a);
-            return (
-              <li key={a.id} className="flex items-start justify-between gap-4 p-4">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <Badge variant={a.severity === "critical" ? "destructive" : "outline"}>
-                      {a.severity}
-                    </Badge>
-                    <span className="font-medium">{KIND_LABEL[a.kind]}</span>
-                    <span>{a.subject}</span>
-                  </div>
-                  {detail && <span className="text-muted-foreground text-sm">{detail}</span>}
-                </div>
-                <span className="text-muted-foreground shrink-0 text-xs">
-                  since {formatAgo(a.opened_at, now)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <section aria-label="Open alerts" className="overflow-hidden rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Severity</TableHead>
+                <TableHead>Alert</TableHead>
+                <TableHead>Details</TableHead>
+                <TableHead className="text-right">Since</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {alerts.map((a) => (
+                <TableRow key={a.id}>
+                  <TableCell>
+                    <SeverityChip severity={a.severity} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-[15px] font-semibold">{a.subject}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">{KIND_LABEL[a.kind]}</div>
+                  </TableCell>
+                  <TableCell className="min-w-64 font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground">
+                    {detailLine(a) ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                    {formatAgo(a.opened_at, now)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
       )}
     </div>
   );

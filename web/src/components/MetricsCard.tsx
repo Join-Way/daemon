@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { MetricPoint, MetricRange } from "@/api/client";
 import { api, UnauthorizedError } from "@/api/client";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MetricChart } from "./MetricChart";
+import { Segmented } from "./Segmented";
 
 const RANGES: MetricRange[] = ["1h", "6h", "24h", "7d", "30d", "90d", "1y"];
 const SOURCE_LABEL = { raw: "every heartbeat", "5m": "5-minute averages", "1h": "hourly averages" };
@@ -42,19 +42,12 @@ export function MetricsCard({ token, id, cpus }: { token: string; id: string; cp
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <fieldset className="flex flex-wrap gap-1" aria-label="Time range">
-          {RANGES.map((r) => (
-            <Button
-              key={r}
-              size="sm"
-              variant={r === range ? "default" : "outline"}
-              aria-pressed={r === range}
-              onClick={() => setRange(r)}
-            >
-              {r}
-            </Button>
-          ))}
-        </fieldset>
+        <Segmented
+          label="Time range"
+          value={range}
+          options={RANGES.map((r) => ({ value: r, label: r }))}
+          onChange={setRange}
+        />
         {series.isError && (
           <p className="text-muted-foreground text-sm">Could not load: {series.error.message}</p>
         )}
