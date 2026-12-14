@@ -41,12 +41,16 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   });
   const alerts = useQuery({
     queryKey: ["alerts", token],
-    queryFn: ({ signal }) => api.alerts(token, signal),
+    queryFn: ({ signal }) => api.alerts(token, true, signal),
     ...common,
   });
   const removeAgent = useMutation({
     mutationFn: (id: string) => api.deleteAgent(token, id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["agents"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["agents"] });
+      void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      void queryClient.invalidateQueries({ queryKey: ["sparklines"] });
+    },
   });
 
   const unauthorized = [agents.error, checks.error, alerts.error].some(
@@ -106,9 +110,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
             )}
             {tab === "alerts" && alerts.data && (
               <AlertsPanel
-                alerts={alertList}
+                token={token}
+                openAlerts={alertList}
                 telegramEnabled={alerts.data.telegram_enabled}
                 now={now}
+                onUnauthorized={onLogout}
               />
             )}
           </>

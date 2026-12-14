@@ -161,7 +161,7 @@ function reboot(agent: AgentSummary, alert: AlertOut | undefined, now: number): 
 }
 
 /** Disk and memory of a host that is reporting; old numbers prove nothing. */
-function usage(agent: AgentSummary): AttentionItem[] {
+function usage(agent: AgentSummary, diskAlert: AlertOut | undefined, now: number): AttentionItem[] {
   const m = agent.last_metrics;
   if (!m || agent.status !== "online") return [];
   const items: AttentionItem[] = [];
@@ -171,7 +171,7 @@ function usage(agent: AgentSummary): AttentionItem[] {
       key: `disk:${agent.id}`,
       severity: disk >= DISK_CRITICAL_PCT ? "critical" : "warning",
       title: `${agent.hostname} disk at ${Math.round(disk)}%`,
-      age: null,
+      age: age(diskAlert?.opened_at, now),
       text: "A full disk stops databases and logging. Free space or grow the volume.",
       commands: ["df -h"],
       link: server(agent),
@@ -239,7 +239,7 @@ export function attentionItems(
     if (agent.reboot_required) {
       items.push(reboot(agent, open("reboot_required", agent.hostname), now));
     }
-    items.push(...usage(agent));
+    items.push(...usage(agent, open("disk_usage", agent.hostname), now));
   }
   const silent = offline(
     agents.filter((a) => a.status === "offline"),

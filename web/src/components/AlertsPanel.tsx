@@ -1,4 +1,6 @@
-import type { AlertOut } from "@/api/client";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { type AlertOut, api, UnauthorizedError } from "@/api/client";
 import {
   Table,
   TableBody,
@@ -7,8 +9,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatAgo } from "@/lib/format";
+import { formatAgo, formatBytes } from "@/lib/format";
+import { Segmented } from "./Segmented";
 import { SeverityChip } from "./SeverityChip";
+import { StatusChip } from "./StatusChip";
+
+const REFRESH_MS = 10_000;
+const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
+
+type Scope = "open" | "all";
 
 const KIND_LABEL: Record<AlertOut["kind"], string> = {
   agent_offline: "Server offline",
@@ -17,6 +26,7 @@ const KIND_LABEL: Record<AlertOut["kind"], string> = {
   domain_expiring: "Domain expiring",
   security_updates: "Security updates pending",
   reboot_required: "Reboot required",
+  disk_usage: "Disk almost full",
 };
 
 function detailLine(alert: AlertOut): string | null {
@@ -33,20 +43,47 @@ function detailLine(alert: AlertOut): string | null {
     }
     case "reboot_required":
       return Array.isArray(d.reasons) && d.reasons.length > 0 ? d.reasons.join(", ") : null;
+    case "disk_usage": {
+      if (typeof d.used_pct !== "number") return null;
+      const total =
+        typeof d.disk_total_bytes === "number" && d.disk_total_bytes > 0
+          ? ` of ${formatBytes(d.disk_total_bytes)}`
+          : "";
+      return `${Math.round(d.used_pct)}% used${total}`;
+    }
     case "agent_offline":
       return null;
   }
 }
 
 export function AlertsPanel({
-  alerts,
+  token,
+  openAlerts,
   telegramEnabled,
   now,
+  onUnauthorized,
 }: {
-  alerts: AlertOut[];
+  token: string;
+  openAlerts: AlertOut[];
   telegramEnabled: boolean;
   now: number;
+  onUnauthorized?: () => void;
 }) {
+  const [scope, setScope] = useState<Scope>("open");
+  const allAlerts = useQuery({
+    queryKey: ["alerts", token, "all"],
+    queryFn: ({ signal }) => api.alerts(token, false, signal),
+    enabled: scope === "all",
+    refetchInterval: REFRESH_MS,
+    retry,
+  });
+
+  useEffect(() => {
+    if (allAlerts.error instanceof UnauthorizedError) onUnauthorized?.();
+  }, [allAlerts.error, onUnauthorized]);
+
+  const list = scope === "open" ? openAlerts : (allAlerts.data?.alerts ?? openAlerts);
+
   return (
     <div className="flex flex-col gap-4">
       {!telegramEnabled && (
@@ -57,26 +94,52 @@ export function AlertsPanel({
           in your team chat.
         </div>
       )}
-      {alerts.length === 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          label="Alert scope"
+          value={scope}
+          options={[
+            { value: "open", label: "Open", count: openAlerts.length },
+            { value: "all", label: "History" },
+          ]}
+          onChange={setScope}
+        />
+      </div>
+      {scope === "all" && allAlerts.isPending ? (
+        <p className="text-sm text-muted-foreground">Loading alert history…</p>
+      ) : scope === "all" && allAlerts.isError ? (
+        <p role="alert" className="text-destructive text-sm">
+          Could not load alert history: {allAlerts.error.message}
+        </p>
+      ) : list.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No open alerts. All servers and sites look fine.
+          {scope === "open"
+            ? "No open alerts. All servers and sites look fine."
+            : "No alerts recorded yet."}
         </div>
       ) : (
-        <section aria-label="Open alerts" className="overflow-hidden rounded-xl border bg-card">
+        <section
+          aria-label={scope === "open" ? "Open alerts" : "Alert history"}
+          className="overflow-hidden rounded-xl border bg-card"
+        >
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Severity</TableHead>
+                <TableHead>State</TableHead>
                 <TableHead>Alert</TableHead>
                 <TableHead>Details</TableHead>
-                <TableHead className="text-right">Since</TableHead>
+                <TableHead className="text-right">When</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {alerts.map((a) => (
+              {list.map((a) => (
                 <TableRow key={a.id}>
                   <TableCell>
-                    <SeverityChip severity={a.severity} />
+                    {a.resolved_at === null ? (
+                      <SeverityChip severity={a.severity} />
+                    ) : (
+                      <StatusChip tone="ok" label="resolved" />
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="text-[15px] font-semibold">{a.subject}</div>
@@ -86,7 +149,17 @@ export function AlertsPanel({
                     {detailLine(a) ?? "—"}
                   </TableCell>
                   <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                    {formatAgo(a.opened_at, now)}
+                    <div title={new Date(a.opened_at).toUTCString()}>
+                      {formatAgo(a.opened_at, now)}
+                    </div>
+                    {a.resolved_at !== null && (
+                      <div
+                        className="mt-0.5 text-[11px]"
+                        title={new Date(a.resolved_at).toUTCString()}
+                      >
+                        resolved {formatAgo(a.resolved_at, now)}
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

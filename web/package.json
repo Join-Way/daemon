@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
     "check": "biome check .",
     "format": "biome check --write .",
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts"
@@ -36,6 +37,7 @@
     "swagger-ui-dist": "5.36.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
