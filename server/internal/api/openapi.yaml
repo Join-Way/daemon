@@ -500,7 +500,8 @@ components:
     AgentSummary:
       type: object
       required:
-        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required]
+        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required,
+         package_manager, oldest_security_update_at, reboot_required_since]
       properties:
         id: { type: string, format: uuid, x-go-type: string }
         hostname: { type: string }
@@ -530,6 +531,25 @@ components:
           nullable: true
           description: Updates whose major version changes (see PackageUpdateOut.major).
         reboot_required: { type: boolean, nullable: true }
+        package_manager:
+          type: string
+          enum: [apt, dnf, yum, apk]
+          nullable: true
+          description: |
+            The package manager the agent reads updates from; null until it
+            reported one, or for one this list does not know.
+        oldest_security_update_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When the longest-waiting pending security update was first seen;
+            null when there is none or the package manager cannot tell.
+        reboot_required_since:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the pending reboot was first reported; null when none is pending.
 
     AgentList:
       type: object

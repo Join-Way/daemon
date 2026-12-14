@@ -398,6 +398,23 @@ export interface components {
             /** @description Updates whose major version changes (see PackageUpdateOut.major). */
             major_update_count: number | null;
             reboot_required: boolean | null;
+            /**
+             * @description The package manager the agent reads updates from; null until it
+             *     reported one, or for one this list does not know.
+             * @enum {string|null}
+             */
+            package_manager: "apt" | "dnf" | "yum" | "apk" | null;
+            /**
+             * Format: date-time
+             * @description When the longest-waiting pending security update was first seen;
+             *     null when there is none or the package manager cannot tell.
+             */
+            oldest_security_update_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the pending reboot was first reported; null when none is pending.
+             */
+            reboot_required_since: string | null;
         };
         AgentList: {
             agents: components["schemas"]["AgentSummary"][];

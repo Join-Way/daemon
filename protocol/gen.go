@@ -7,6 +7,30 @@ import (
 	"time"
 )
 
+// Defines values for AgentSummaryPackageManager.
+const (
+	Apk AgentSummaryPackageManager = "apk"
+	Apt AgentSummaryPackageManager = "apt"
+	Dnf AgentSummaryPackageManager = "dnf"
+	Yum AgentSummaryPackageManager = "yum"
+)
+
+// Valid indicates whether the value is a known member of the AgentSummaryPackageManager enum.
+func (e AgentSummaryPackageManager) Valid() bool {
+	switch e {
+	case Apk:
+		return true
+	case Apt:
+		return true
+	case Dnf:
+		return true
+	case Yum:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentSummaryStatus.
 const (
 	Offline AgentSummaryStatus = "offline"
@@ -216,11 +240,22 @@ type AgentSummary struct {
 	LastSeenAt   *time.Time   `json:"last_seen_at"`
 
 	// MajorUpdateCount Updates whose major version changes (see PackageUpdateOut.major).
-	MajorUpdateCount  *int       `json:"major_update_count"`
-	Os                string     `json:"os"`
-	PackageCount      *int       `json:"package_count"`
-	PackagesUpdatedAt *time.Time `json:"packages_updated_at"`
-	RebootRequired    *bool      `json:"reboot_required"`
+	MajorUpdateCount *int `json:"major_update_count"`
+
+	// OldestSecurityUpdateAt When the longest-waiting pending security update was first seen;
+	// null when there is none or the package manager cannot tell.
+	OldestSecurityUpdateAt *time.Time `json:"oldest_security_update_at"`
+	Os                     string     `json:"os"`
+	PackageCount           *int       `json:"package_count"`
+
+	// PackageManager The package manager the agent reads updates from; null until it
+	// reported one, or for one this list does not know.
+	PackageManager    *AgentSummaryPackageManager `json:"package_manager"`
+	PackagesUpdatedAt *time.Time                  `json:"packages_updated_at"`
+	RebootRequired    *bool                       `json:"reboot_required"`
+
+	// RebootRequiredSince When the pending reboot was first reported; null when none is pending.
+	RebootRequiredSince *time.Time `json:"reboot_required_since"`
 
 	// SecurityUpdateCount null also when the package manager cannot tell security updates apart (apk).
 	SecurityUpdateCount *int               `json:"security_update_count"`
@@ -229,6 +264,10 @@ type AgentSummary struct {
 	// UpdateCount Pending updates; null until the agent reported them once.
 	UpdateCount *int `json:"update_count"`
 }
+
+// AgentSummaryPackageManager The package manager the agent reads updates from; null until it
+// reported one, or for one this list does not know.
+type AgentSummaryPackageManager string
 
 // AgentSummaryStatus defines model for AgentSummary.Status.
 type AgentSummaryStatus string

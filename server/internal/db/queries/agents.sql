@@ -36,7 +36,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 -- packages: the dashboard needs only the counts.
 SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
        a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
-       a.updates_listed_at, a.reboot_required,
+       a.updates_listed_at, a.reboot_required, a.reboot_required_since, a.package_manager,
+       o.first_seen_at AS oldest_security_at,
        coalesce(u.total, 0)::integer AS update_count,
        coalesce(u.security, 0)::integer AS security_update_count,
        coalesce(u.major, 0)::integer AS major_update_count,
@@ -50,6 +51,15 @@ LEFT JOIN (
     FROM package_updates
     GROUP BY agent_id
 ) u ON u.agent_id = a.id
+-- The longest-waiting security update, joined as a table row rather than
+-- min() so that sqlc knows the column can be NULL.
+LEFT JOIN package_updates o ON o.agent_id = a.id AND (o.name, o.arch) = (
+    SELECT p.name, p.arch
+    FROM package_updates p
+    WHERE p.agent_id = a.id AND p.security
+    ORDER BY p.first_seen_at, p.name, p.arch
+    LIMIT 1
+)
 WHERE sqlc.narg('id')::uuid IS NULL OR a.id = sqlc.narg('id')::uuid
 ORDER BY a.hostname, a.id;
 
