@@ -67,16 +67,35 @@ const server = (agent: AgentSummary) => ({
 });
 const sites = { href: "#sites", label: "Open sites" };
 
-function offline(agent: AgentSummary, now: number): AttentionItem {
+const OFFLINE_COMMANDS = ["sudo systemctl status daemon-agent", "journalctl -u daemon-agent -n 50"];
+
+/** One item however many hosts are silent, so they cannot fill the list. */
+function offline(hosts: AgentSummary[], now: number): AttentionItem | null {
+  // A host never heard from counts as the longest silent.
+  const seen = (a: AgentSummary) => new Date(a.last_seen_at ?? 0).getTime();
+  const silent = [...hosts].sort((a, b) => seen(a) - seen(b));
+  const [longest] = silent;
+  if (!longest) return null;
+  const one = silent.length === 1;
+  const named = silent
+    .slice(0, NAMED_HOSTS)
+    .map((a) => `${a.hostname} ${formatAgo(a.last_seen_at, now)}`)
+    .join(", ");
+  const more = silent.length > NAMED_HOSTS ? ` and ${silent.length - NAMED_HOSTS} more` : "";
+  const since = age(longest.last_seen_at, now);
   return {
-    key: `agent_offline:${agent.id}`,
+    key: `agent_offline:${one ? longest.id : "fleet"}`,
     severity: "critical",
-    title: `${agent.hostname} stopped reporting`,
-    age: age(agent.last_seen_at, now),
-    text: `Last heartbeat ${formatAgo(agent.last_seen_at, now)}. The host may be down, or the agent stopped.`,
-    commands: ["sudo systemctl status daemon-agent", "journalctl -u daemon-agent -n 50"],
-    link: server(agent),
-    agentIds: [agent.id],
+    title: one
+      ? `${longest.hostname} stopped reporting`
+      : `${silent.length} servers stopped reporting`,
+    age: one || !since ? since : `longest ${since}`,
+    text: one
+      ? `Last heartbeat ${formatAgo(longest.last_seen_at, now)}. The host may be down, or the agent stopped.`
+      : `Last heartbeat: ${named}${more}. The hosts may be down, or their agents stopped. Check each one.`,
+    commands: OFFLINE_COMMANDS,
+    link: server(longest),
+    agentIds: silent.map((a) => a.id),
   };
 }
 
@@ -211,7 +230,6 @@ export function attentionItems(
   const items: AttentionItem[] = [];
   const insecure: { agent: AgentSummary; count: number }[] = [];
   for (const agent of agents) {
-    if (agent.status === "offline") items.push(offline(agent, now));
     // The host's own count wins; the alert stands in while it is unknown.
     const alerted = open("security_updates", agent.hostname)?.details as
       | { count?: number }
@@ -223,6 +241,11 @@ export function attentionItems(
     }
     items.push(...usage(agent));
   }
+  const silent = offline(
+    agents.filter((a) => a.status === "offline"),
+    now,
+  );
+  if (silent) items.push(silent);
   const security = securityUpdates(insecure, now);
   if (security) items.push(security);
   for (const check of checks) {
