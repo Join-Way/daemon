@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatAgo } from "@/lib/format";
+import { Segmented } from "./Segmented";
 
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
 /** Rows shown before "Show all": a host has hundreds to thousands of packages. */
@@ -73,22 +74,17 @@ export function PackagesCard({ token, id, now }: { token: string; id: string; no
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant={view === "installed" ? "default" : "outline"}
-            onClick={() => setView("installed")}
-          >
-            Installed
-          </Button>
-          <Button
-            size="sm"
-            variant={view === "history" ? "default" : "outline"}
-            onClick={() => setView("history")}
-          >
-            Changes
-          </Button>
+          <Segmented
+            label="Packages view"
+            value={view}
+            options={[
+              { value: "installed", label: "Installed" },
+              { value: "history", label: "Changes" },
+            ]}
+            onChange={setView}
+          />
           <Input
-            className="ml-auto h-8 w-56"
+            className="h-8 w-full sm:ml-auto sm:w-56"
             placeholder="Search packages"
             aria-label="Search packages"
             value={query}
@@ -111,7 +107,7 @@ export function PackagesCard({ token, id, now }: { token: string; id: string; no
                     <TableRow key={`${p.name}/${p.arch ?? ""}/${p.version}`}>
                       <TableCell className="font-medium">{p.name}</TableCell>
                       <TableCell className="font-mono text-xs">{p.version}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs">
+                      <TableCell className="font-mono text-xs text-muted-foreground">
                         {p.arch || "—"}
                       </TableCell>
                     </TableRow>
@@ -146,7 +142,10 @@ export function PackagesCard({ token, id, now }: { token: string; id: string; no
               <TableBody>
                 {eventList.map((e) => (
                   <TableRow key={`${e.occurred_at}/${e.name}/${e.arch}/${e.action}`}>
-                    <TableCell className="text-muted-foreground text-xs" title={e.occurred_at}>
+                    <TableCell
+                      className="font-mono text-xs text-muted-foreground"
+                      title={e.occurred_at}
+                    >
                       {formatAgo(e.occurred_at, now)}
                     </TableCell>
                     <TableCell className="font-medium">{e.name}</TableCell>

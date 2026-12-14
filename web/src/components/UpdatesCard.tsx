@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatAgo } from "@/lib/format";
+import { Segmented } from "./Segmented";
 
 /** Package lists older than this probably miss updates. */
 export const STALE_METADATA_DAYS = 7;
@@ -72,27 +73,24 @@ export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number
         {updates.length > 0 && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              {FILTERS.map((f) => (
-                <Button
-                  key={f}
-                  size="sm"
-                  variant={filter === f ? "default" : "outline"}
-                  onClick={() => setFilter(f)}
-                  disabled={f === "security" && !securityKnown}
-                  title={
-                    f === "security" && !securityKnown
+              <Segmented
+                label="Show updates"
+                value={filter}
+                options={FILTERS.map((f) => {
+                  const unknown = f === "security" && !securityKnown;
+                  return {
+                    value: f,
+                    label: FILTER_LABEL[f],
+                    count: unknown ? "?" : counts[f],
+                    disabled: unknown
                       ? "This package manager does not mark security updates"
-                      : undefined
-                  }
-                >
-                  {FILTER_LABEL[f]}
-                  <span className="tabular-nums opacity-70">
-                    {f === "security" && !securityKnown ? "?" : counts[f]}
-                  </span>
-                </Button>
-              ))}
+                      : undefined,
+                  };
+                })}
+                onChange={setFilter}
+              />
               <Input
-                className="ml-auto h-8 w-56"
+                className="h-8 w-full sm:ml-auto sm:w-56"
                 placeholder="Search packages"
                 aria-label="Search pending updates"
                 value={query}
@@ -117,7 +115,9 @@ export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-medium">{u.name}</span>
                           {u.arch && (
-                            <span className="text-muted-foreground text-xs">{u.arch}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {u.arch}
+                            </span>
                           )}
                           {u.security === true && <Badge variant="destructive">security</Badge>}
                           {u.major && (
@@ -142,7 +142,7 @@ export function UpdatesCard({ status, now }: { status: UpdateStatus; now: number
                       >
                         {u.origin || "—"}
                       </TableCell>
-                      <TableCell className="text-muted-foreground text-right text-xs">
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground">
                         {formatAgo(u.first_seen_at, now).replace(" ago", "")}
                       </TableCell>
                     </TableRow>
