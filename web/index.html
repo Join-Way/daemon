@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>daemon</title>
+    <script>
+      // Apply the theme before first paint so the page never flashes. Same
+      // key and same rule as src/lib/theme.ts.
+      (() => {
+        let theme = null;
+        try {
+          theme = localStorage.getItem("daemon.theme");
+        } catch {}
+        const dark =
+          theme === "system"
+            ? matchMedia("(prefers-color-scheme: dark)").matches
+            : theme !== "light";
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

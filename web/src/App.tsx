@@ -6,6 +6,7 @@ import { LoginForm } from "@/components/LoginForm";
 import { ServerPage } from "@/components/ServerPage";
 import { ServerTable } from "@/components/ServerTable";
 import { SitesPanel } from "@/components/SitesPanel";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -91,6 +92,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               ? "Server unreachable, retrying…"
               : updatedAt && `Updated ${formatAgo(updatedAt, now)}`}
           </span>
+          <ThemeToggle />
           <Button variant="outline" size="sm" onClick={onLogout}>
             Sign out
           </Button>
