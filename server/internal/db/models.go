@@ -11,20 +11,28 @@ import (
 )
 
 type Agent struct {
-	ID                uuid.UUID
-	Hostname          string
-	Os                string
-	Kernel            string
-	Arch              string
-	AgentVersion      string
-	TokenHash         string
-	CreatedAt         time.Time
-	LastSeenAt        *time.Time
-	LastMetrics       []byte
-	Capabilities      []byte
-	Packages          []byte
-	PackageCount      *int32
-	PackagesUpdatedAt *time.Time
+	ID                  uuid.UUID
+	Hostname            string
+	Os                  string
+	Kernel              string
+	Arch                string
+	AgentVersion        string
+	TokenHash           string
+	CreatedAt           time.Time
+	LastSeenAt          *time.Time
+	LastMetrics         []byte
+	Capabilities        []byte
+	Packages            []byte
+	PackageCount        *int32
+	PackagesUpdatedAt   *time.Time
+	PackageManager      *string
+	UpdatesCheckedAt    *time.Time
+	UpdatesListedAt     *time.Time
+	UpdatesError        *string
+	PackageMetadataAt   *time.Time
+	RebootRequired      *bool
+	RebootReasons       []byte
+	RebootRequiredSince *time.Time
 }
 
 type Alert struct {
@@ -128,4 +136,16 @@ type Notification struct {
 	SentAt        *time.Time
 	Skipped       bool
 	LastError     *string
+}
+
+type PackageUpdate struct {
+	AgentID          uuid.UUID
+	Name             string
+	Arch             string
+	CurrentVersion   *string
+	CandidateVersion string
+	Origin           string
+	Security         *bool
+	Major            bool
+	FirstSeenAt      time.Time
 }

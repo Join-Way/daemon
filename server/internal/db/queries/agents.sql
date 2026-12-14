@@ -32,11 +32,24 @@ INSERT INTO inventory_events (agent_id, occurred_at, action, name, arch, old_ver
 VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ListAgents :many
--- Never selects packages: the dashboard needs only the count.
-SELECT id, hostname, os, kernel, arch, agent_version, created_at, last_seen_at,
-       last_metrics, capabilities, package_count, packages_updated_at
-FROM agents
-ORDER BY hostname, id;
+-- Every agent, or only the one with id when it is given. Never selects
+-- packages: the dashboard needs only the counts.
+SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
+       a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
+       a.updates_listed_at, a.reboot_required,
+       coalesce(u.total, 0)::integer AS update_count,
+       coalesce(u.security, 0)::integer AS security_update_count,
+       coalesce(u.major, 0)::integer AS major_update_count
+FROM agents a
+LEFT JOIN (
+    SELECT agent_id, count(*) AS total,
+           count(*) FILTER (WHERE security) AS security,
+           count(*) FILTER (WHERE major) AS major
+    FROM package_updates
+    GROUP BY agent_id
+) u ON u.agent_id = a.id
+WHERE sqlc.narg('id')::uuid IS NULL OR a.id = sqlc.narg('id')::uuid
+ORDER BY a.hostname, a.id;
 
 -- name: DeleteAgent :execrows
 DELETE FROM agents WHERE id = $1;

@@ -34,9 +34,18 @@ type ServerInterface interface {
 	// DeleteAgent Forget an agent. Its token stops working; its alerts are dropped silently.
 	// (DELETE /api/v1/agents/{agent_id})
 	DeleteAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// GetAgent One host with its pending updates and reboot status.
+	// (GET /api/v1/agents/{agent_id})
+	GetAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// ListInventoryEvents Package changes of one host (installed, removed, upgraded), newest first.
+	// (GET /api/v1/agents/{agent_id}/inventory-events)
+	ListInventoryEvents(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params ListInventoryEventsParams)
 	// GetAgentMetrics Metric history of one agent for a chart.
 	// (GET /api/v1/agents/{agent_id}/metrics)
 	GetAgentMetrics(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params GetAgentMetricsParams)
+	// ListAgentPackages The latest package inventory of one host, by name.
+	// (GET /api/v1/agents/{agent_id}/packages)
+	ListAgentPackages(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(w http.ResponseWriter, r *http.Request, params ListAlertsParams)
@@ -145,6 +154,74 @@ func (siw *ServerInterfaceWrapper) DeleteAgent(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetAgent operation middleware
+func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInventoryEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListInventoryEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListInventoryEventsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInventoryEvents(w, r, agentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAgentMetrics operation middleware
 func (siw *ServerInterfaceWrapper) GetAgentMetrics(w http.ResponseWriter, r *http.Request) {
 
@@ -178,6 +255,32 @@ func (siw *ServerInterfaceWrapper) GetAgentMetrics(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgentMetrics(w, r, agentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentPackages operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentPackages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentPackages(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -414,6 +517,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/tasks", wrapper.GetTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/agents/{agent_id}", wrapper.DeleteAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}", wrapper.GetAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/packages", wrapper.ListAgentPackages)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/inventory-events", wrapper.ListInventoryEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/metrics", wrapper.GetAgentMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks", wrapper.ListChecks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/checks", wrapper.CreateCheck)
@@ -703,6 +809,153 @@ func (response DeleteAgent422JSONResponse) VisitDeleteAgentResponse(w http.Respo
 	return err
 }
 
+type GetAgentRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+}
+
+type GetAgentResponseObject interface {
+	VisitGetAgentResponse(w http.ResponseWriter) error
+}
+
+type GetAgent200JSONResponse AgentDetail
+
+func (response GetAgent200JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgent401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAgent401JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgent404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAgent404JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgent422JSONResponse struct{ InvalidJSONResponse }
+
+func (response GetAgent422JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInventoryEventsRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+	Params  ListInventoryEventsParams
+}
+
+type ListInventoryEventsResponseObject interface {
+	VisitListInventoryEventsResponse(w http.ResponseWriter) error
+}
+
+type ListInventoryEvents200JSONResponse InventoryEventList
+
+func (response ListInventoryEvents200JSONResponse) VisitListInventoryEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInventoryEvents401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListInventoryEvents401JSONResponse) VisitListInventoryEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInventoryEvents404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListInventoryEvents404JSONResponse) VisitListInventoryEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInventoryEvents422JSONResponse struct{ InvalidJSONResponse }
+
+func (response ListInventoryEvents422JSONResponse) VisitListInventoryEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAgentMetricsRequestObject struct {
 	AgentId openapi_types.UUID `json:"agent_id"`
 	Params  GetAgentMetricsParams
@@ -766,6 +1019,79 @@ func (response GetAgentMetrics404JSONResponse) VisitGetAgentMetricsResponse(w ht
 type GetAgentMetrics422JSONResponse struct{ InvalidJSONResponse }
 
 func (response GetAgentMetrics422JSONResponse) VisitGetAgentMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPackagesRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+}
+
+type ListAgentPackagesResponseObject interface {
+	VisitListAgentPackagesResponse(w http.ResponseWriter) error
+}
+
+type ListAgentPackages200JSONResponse PackageList
+
+func (response ListAgentPackages200JSONResponse) VisitListAgentPackagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPackages401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAgentPackages401JSONResponse) VisitListAgentPackagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPackages404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListAgentPackages404JSONResponse) VisitListAgentPackagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPackages422JSONResponse struct{ InvalidJSONResponse }
+
+func (response ListAgentPackages422JSONResponse) VisitListAgentPackagesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
@@ -1058,9 +1384,18 @@ type StrictServerInterface interface {
 	// DeleteAgent Forget an agent. Its token stops working; its alerts are dropped silently.
 	// (DELETE /api/v1/agents/{agent_id})
 	DeleteAgent(ctx context.Context, request DeleteAgentRequestObject) (DeleteAgentResponseObject, error)
+	// GetAgent One host with its pending updates and reboot status.
+	// (GET /api/v1/agents/{agent_id})
+	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// ListInventoryEvents Package changes of one host (installed, removed, upgraded), newest first.
+	// (GET /api/v1/agents/{agent_id}/inventory-events)
+	ListInventoryEvents(ctx context.Context, request ListInventoryEventsRequestObject) (ListInventoryEventsResponseObject, error)
 	// GetAgentMetrics Metric history of one agent for a chart.
 	// (GET /api/v1/agents/{agent_id}/metrics)
 	GetAgentMetrics(ctx context.Context, request GetAgentMetricsRequestObject) (GetAgentMetricsResponseObject, error)
+	// ListAgentPackages The latest package inventory of one host, by name.
+	// (GET /api/v1/agents/{agent_id}/packages)
+	ListAgentPackages(ctx context.Context, request ListAgentPackagesRequestObject) (ListAgentPackagesResponseObject, error)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(ctx context.Context, request ListAlertsRequestObject) (ListAlertsResponseObject, error)
@@ -1256,6 +1591,59 @@ func (sh *strictHandler) DeleteAgent(w http.ResponseWriter, r *http.Request, age
 	}
 }
 
+// GetAgent operation middleware
+func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request GetAgentRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgent(ctx, request.(GetAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
+		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInventoryEvents operation middleware
+func (sh *strictHandler) ListInventoryEvents(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params ListInventoryEventsParams) {
+	var request ListInventoryEventsRequestObject
+
+	request.AgentId = agentId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInventoryEvents(ctx, request.(ListInventoryEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInventoryEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInventoryEventsResponseObject); ok {
+		if err := validResponse.VisitListInventoryEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAgentMetrics operation middleware
 func (sh *strictHandler) GetAgentMetrics(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID, params GetAgentMetricsParams) {
 	var request GetAgentMetricsRequestObject
@@ -1276,6 +1664,32 @@ func (sh *strictHandler) GetAgentMetrics(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentMetricsResponseObject); ok {
 		if err := validResponse.VisitGetAgentMetricsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentPackages operation middleware
+func (sh *strictHandler) ListAgentPackages(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request ListAgentPackagesRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgentPackages(ctx, request.(ListAgentPackagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentPackages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentPackagesResponseObject); ok {
+		if err := validResponse.VisitListAgentPackagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -46,3 +46,43 @@ func (r iteratorForInsertInventoryEvents) Err() error {
 func (q *Queries) InsertInventoryEvents(ctx context.Context, arg []InsertInventoryEventsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"inventory_events"}, []string{"agent_id", "occurred_at", "action", "name", "arch", "old_version", "new_version"}, &iteratorForInsertInventoryEvents{rows: arg})
 }
+
+// iteratorForInsertPackageUpdates implements pgx.CopyFromSource.
+type iteratorForInsertPackageUpdates struct {
+	rows                 []InsertPackageUpdatesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertPackageUpdates) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertPackageUpdates) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].AgentID,
+		r.rows[0].Name,
+		r.rows[0].Arch,
+		r.rows[0].CurrentVersion,
+		r.rows[0].CandidateVersion,
+		r.rows[0].Origin,
+		r.rows[0].Security,
+		r.rows[0].Major,
+		r.rows[0].FirstSeenAt,
+	}, nil
+}
+
+func (r iteratorForInsertPackageUpdates) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertPackageUpdates(ctx context.Context, arg []InsertPackageUpdatesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"package_updates"}, []string{"agent_id", "name", "arch", "current_version", "candidate_version", "origin", "security", "major", "first_seen_at"}, &iteratorForInsertPackageUpdates{rows: arg})
+}

@@ -100,6 +100,22 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /api/v1/agents/{agent_id}:
+    get:
+      operationId: getAgent
+      tags: [agents]
+      summary: One host with its pending updates and reboot status.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The agent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
     delete:
       operationId: deleteAgent
       tags: [agents]
@@ -109,6 +125,46 @@ paths:
         - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/{agent_id}/packages:
+    get:
+      operationId: listAgentPackages
+      tags: [agents]
+      summary: The latest package inventory of one host, by name.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Packages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/{agent_id}/inventory-events:
+    get:
+      operationId: listInventoryEvents
+      tags: [agents]
+      summary: Package changes of one host (installed, removed, upgraded), newest first.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      responses:
+        "200":
+          description: Events.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEventList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
@@ -286,6 +342,72 @@ components:
         version: { type: string, maxLength: 256 }
         arch: { type: string, maxLength: 32, default: "" }
 
+    PackageUpdate:
+      description: One pending update of an installed (or newly pulled-in) package.
+      type: object
+      additionalProperties: false
+      required: [name, candidate_version]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 512 }
+        arch: { type: string, maxLength: 32, default: "" }
+        current_version:
+          type: string
+          maxLength: 256
+          nullable: true
+          description: Installed version; null when the upgrade pulls in a package that is not installed yet.
+        candidate_version: { type: string, minLength: 1, maxLength: 256 }
+        origin:
+          type: string
+          maxLength: 256
+          default: ""
+          description: Repository or suite, as the package manager names it (for example "Debian-Security:12/stable-security").
+        security:
+          type: boolean
+          nullable: true
+          description: |
+            Whether the package manager marks it as a security update. null
+            when it cannot tell (apk has no such metadata).
+
+    UpdatesReport:
+      description: |
+        Pending updates as the host's package manager sees them in its local
+        metadata, and whether the host needs a reboot. The agent never
+        refreshes the metadata (that would change the host), so the list is
+        only as fresh as metadata_refreshed_at. Sent together with the
+        package inventory.
+      type: object
+      additionalProperties: false
+      required: [manager, updates]
+      properties:
+        manager: { type: string, minLength: 1, maxLength: 32, description: 'For example "apt", "dnf" or "apk".' }
+        error:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: |
+            Why the updates could not be read. updates is then empty and
+            means "unknown", not "up to date".
+        metadata_refreshed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            Approximate time the package lists were last refreshed (apt-get
+            update, dnf makecache, apk update); null when unknown.
+        updates:
+          type: array
+          maxItems: 50000
+          items: { $ref: "#/components/schemas/PackageUpdate" }
+        reboot_required:
+          type: boolean
+          nullable: true
+          description: null when the agent cannot tell on this host.
+        reboot_reasons:
+          type: array
+          maxItems: 100
+          items: { type: string, maxLength: 200 }
+          description: Packages or components that need the reboot, when known.
+
     Capabilities:
       description: |
         What the agent can actually see on its host, detected at runtime, for
@@ -335,6 +457,7 @@ components:
           nullable: true
           x-omitempty: true
           items: { $ref: "#/components/schemas/Package" }
+        updates: { $ref: "#/components/schemas/UpdatesReport" }
 
     Task:
       description: |
@@ -377,7 +500,7 @@ components:
     AgentSummary:
       type: object
       required:
-        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at]
+        [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required]
       properties:
         id: { type: string, format: uuid, x-go-type: string }
         hostname: { type: string }
@@ -394,6 +517,16 @@ components:
         capabilities: { $ref: "#/components/schemas/Capabilities" }
         package_count: { type: integer, nullable: true }
         packages_updated_at: { type: string, format: date-time, nullable: true }
+        update_count:
+          type: integer
+          nullable: true
+          description: Pending updates; null until the agent reported them once.
+        security_update_count: { type: integer, nullable: true }
+        major_update_count:
+          type: integer
+          nullable: true
+          description: Updates whose major version changes (see PackageUpdateOut.major).
+        reboot_required: { type: boolean, nullable: true }
 
     AgentList:
       type: object
@@ -403,6 +536,90 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AgentSummary" }
         offline_after_seconds: { type: integer }
+
+    PackageUpdateOut:
+      type: object
+      required: [name, arch, current_version, candidate_version, origin, security, major, first_seen_at]
+      properties:
+        name: { type: string }
+        arch: { type: string }
+        current_version: { type: string, nullable: true }
+        candidate_version: { type: string }
+        origin: { type: string }
+        security: { type: boolean, nullable: true }
+        major:
+          type: boolean
+          description: |
+            The leading version number goes up (for 0.x, the second one), so
+            the update may break APIs or configuration. A heuristic computed
+            by the server; calendar versions such as 2024a never count.
+        first_seen_at:
+          type: string
+          format: date-time
+          description: When this package first had a pending update; kept while newer candidates arrive.
+
+    UpdateStatus:
+      type: object
+      required:
+        [manager, checked_at, listed_at, error, metadata_refreshed_at, reboot_required, reboot_required_since, reboot_reasons, updates]
+      properties:
+        manager: { type: string, nullable: true }
+        checked_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the agent last reported updates, successfully or not.
+        listed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the list below was reported. Older than checked_at when the last check failed.
+        error: { type: string, nullable: true, description: Why the last check failed. }
+        metadata_refreshed_at: { type: string, format: date-time, nullable: true }
+        reboot_required: { type: boolean, nullable: true }
+        reboot_required_since: { type: string, format: date-time, nullable: true }
+        reboot_reasons:
+          type: array
+          items: { type: string }
+        updates:
+          type: array
+          description: Security updates first, then by name.
+          items: { $ref: "#/components/schemas/PackageUpdateOut" }
+
+    AgentDetail:
+      type: object
+      required: [agent, updates]
+      properties:
+        agent: { $ref: "#/components/schemas/AgentSummary" }
+        updates: { $ref: "#/components/schemas/UpdateStatus" }
+
+    PackageList:
+      type: object
+      required: [packages, updated_at]
+      properties:
+        packages:
+          type: array
+          items: { $ref: "#/components/schemas/Package" }
+        updated_at: { type: string, format: date-time, nullable: true }
+
+    InventoryEvent:
+      type: object
+      required: [occurred_at, action, name, arch, old_version, new_version]
+      properties:
+        occurred_at: { type: string, format: date-time }
+        action: { type: string, enum: [added, removed, changed] }
+        name: { type: string }
+        arch: { type: string }
+        old_version: { type: string, nullable: true }
+        new_version: { type: string, nullable: true }
+
+    InventoryEventList:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/InventoryEvent" }
 
     MetricPoint:
       description: |
