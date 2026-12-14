@@ -8,6 +8,8 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const latestMetrics1hBucket = `-- name: LatestMetrics1hBucket :one
@@ -32,6 +34,135 @@ func (q *Queries) LatestMetrics5mBucket(ctx context.Context) (time.Time, error) 
 	var bucket time.Time
 	err := row.Scan(&bucket)
 	return bucket, err
+}
+
+const listHeartbeatsSince = `-- name: ListHeartbeatsSince :many
+SELECT received_at, load1, mem_total_bytes, mem_available_bytes, disk_total_bytes, disk_free_bytes
+FROM heartbeats
+WHERE agent_id = $1 AND received_at >= $2
+ORDER BY received_at
+`
+
+type ListHeartbeatsSinceParams struct {
+	AgentID uuid.UUID
+	Since   time.Time
+}
+
+type ListHeartbeatsSinceRow struct {
+	ReceivedAt        time.Time
+	Load1             float64
+	MemTotalBytes     int64
+	MemAvailableBytes int64
+	DiskTotalBytes    int64
+	DiskFreeBytes     int64
+}
+
+// Raw points of one agent for the chart API, oldest first.
+func (q *Queries) ListHeartbeatsSince(ctx context.Context, arg ListHeartbeatsSinceParams) ([]ListHeartbeatsSinceRow, error) {
+	rows, err := q.db.Query(ctx, listHeartbeatsSince, arg.AgentID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHeartbeatsSinceRow
+	for rows.Next() {
+		var i ListHeartbeatsSinceRow
+		if err := rows.Scan(
+			&i.ReceivedAt,
+			&i.Load1,
+			&i.MemTotalBytes,
+			&i.MemAvailableBytes,
+			&i.DiskTotalBytes,
+			&i.DiskFreeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMetrics1hSince = `-- name: ListMetrics1hSince :many
+SELECT agent_id, bucket, sample_count, load1_avg, load1_max, mem_used_pct_avg, mem_used_pct_max, disk_used_pct_avg, disk_used_pct_max, disk_free_min_bytes FROM metrics_1h WHERE agent_id = $1 AND bucket >= $2 ORDER BY bucket
+`
+
+type ListMetrics1hSinceParams struct {
+	AgentID uuid.UUID
+	Since   time.Time
+}
+
+func (q *Queries) ListMetrics1hSince(ctx context.Context, arg ListMetrics1hSinceParams) ([]Metrics1h, error) {
+	rows, err := q.db.Query(ctx, listMetrics1hSince, arg.AgentID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Metrics1h
+	for rows.Next() {
+		var i Metrics1h
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Bucket,
+			&i.SampleCount,
+			&i.Load1Avg,
+			&i.Load1Max,
+			&i.MemUsedPctAvg,
+			&i.MemUsedPctMax,
+			&i.DiskUsedPctAvg,
+			&i.DiskUsedPctMax,
+			&i.DiskFreeMinBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMetrics5mSince = `-- name: ListMetrics5mSince :many
+SELECT agent_id, bucket, sample_count, load1_avg, load1_max, mem_used_pct_avg, mem_used_pct_max, disk_used_pct_avg, disk_used_pct_max, disk_free_min_bytes FROM metrics_5m WHERE agent_id = $1 AND bucket >= $2 ORDER BY bucket
+`
+
+type ListMetrics5mSinceParams struct {
+	AgentID uuid.UUID
+	Since   time.Time
+}
+
+func (q *Queries) ListMetrics5mSince(ctx context.Context, arg ListMetrics5mSinceParams) ([]Metrics5m, error) {
+	rows, err := q.db.Query(ctx, listMetrics5mSince, arg.AgentID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Metrics5m
+	for rows.Next() {
+		var i Metrics5m
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Bucket,
+			&i.SampleCount,
+			&i.Load1Avg,
+			&i.Load1Max,
+			&i.MemUsedPctAvg,
+			&i.MemUsedPctMax,
+			&i.DiskUsedPctAvg,
+			&i.DiskUsedPctMax,
+			&i.DiskFreeMinBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const oldestHeartbeat = `-- name: OldestHeartbeat :one

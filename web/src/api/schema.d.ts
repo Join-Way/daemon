@@ -106,6 +106,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{agent_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metric history of one agent for a chart.
+         * @description The server picks the source by range: up to 24h raw heartbeats, up
+         *     to 30d 5-minute buckets, beyond that 1-hour buckets. Missing data
+         *     is not filled in: where two points are further apart than about
+         *     twice step_seconds, the agent was not reporting, and a chart should
+         *     show a gap there.
+         */
+        get: operations["getAgentMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/checks": {
         parameters: {
             query?: never;
@@ -289,6 +313,52 @@ export interface components {
         AgentList: {
             agents: components["schemas"]["AgentSummary"][];
             offline_after_seconds: number;
+        };
+        /**
+         * @description One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
+         *     max are equal and samples is 1. Percentages are 0-100 and null when
+         *     the agent could not read the source.
+         */
+        MetricPoint: {
+            /**
+             * Format: date-time
+             * @description Heartbeat time or bucket start.
+             */
+            t: string;
+            /** @description Heartbeats in the bucket. */
+            samples: number;
+            /** Format: double */
+            load1_avg: number;
+            /** Format: double */
+            load1_max: number;
+            /** Format: double */
+            mem_used_pct_avg: number | null;
+            /** Format: double */
+            mem_used_pct_max: number | null;
+            /** Format: double */
+            disk_used_pct_avg: number | null;
+            /** Format: double */
+            disk_used_pct_max: number | null;
+            /** Format: int64 */
+            disk_free_min_bytes: number | null;
+        };
+        MetricSeries: {
+            range: string;
+            /**
+             * @description Where the points come from.
+             * @enum {string}
+             */
+            source: "raw" | "5m" | "1h";
+            /**
+             * @description Expected distance between points: the bucket size, or for raw
+             *     data the agent's typical heartbeat interval.
+             */
+            step_seconds: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            points: components["schemas"]["MetricPoint"][];
         };
         CheckCreate: {
             name: string;
@@ -525,6 +595,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getAgentMetrics: {
+        parameters: {
+            query?: {
+                range?: "1h" | "6h" | "24h" | "7d" | "30d" | "90d" | "1y";
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricSeries"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];

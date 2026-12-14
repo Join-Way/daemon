@@ -113,6 +113,34 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
+  /api/v1/agents/{agent_id}/metrics:
+    get:
+      operationId: getAgentMetrics
+      tags: [agents]
+      summary: Metric history of one agent for a chart.
+      description: |
+        The server picks the source by range: up to 24h raw heartbeats, up
+        to 30d 5-minute buckets, beyond that 1-hour buckets. Missing data
+        is not filled in: where two points are further apart than about
+        twice step_seconds, the agent was not reporting, and a chart should
+        show a gap there.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: range
+          in: query
+          required: false
+          schema: { type: string, enum: [1h, 6h, 24h, 7d, 30d, 90d, 1y], default: 24h }
+      responses:
+        "200":
+          description: Points, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MetricSeries" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
   /api/v1/checks:
     get:
       operationId: listChecks
@@ -375,6 +403,45 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AgentSummary" }
         offline_after_seconds: { type: integer }
+
+    MetricPoint:
+      description: |
+        One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
+        max are equal and samples is 1. Percentages are 0-100 and null when
+        the agent could not read the source.
+      type: object
+      required:
+        [t, samples, load1_avg, load1_max, mem_used_pct_avg, mem_used_pct_max, disk_used_pct_avg, disk_used_pct_max, disk_free_min_bytes]
+      properties:
+        t: { type: string, format: date-time, description: Heartbeat time or bucket start. }
+        samples: { type: integer, description: Heartbeats in the bucket. }
+        load1_avg: { type: number, format: double }
+        load1_max: { type: number, format: double }
+        mem_used_pct_avg: { type: number, format: double, nullable: true }
+        mem_used_pct_max: { type: number, format: double, nullable: true }
+        disk_used_pct_avg: { type: number, format: double, nullable: true }
+        disk_used_pct_max: { type: number, format: double, nullable: true }
+        disk_free_min_bytes: { type: integer, format: int64, nullable: true }
+
+    MetricSeries:
+      type: object
+      required: [range, source, step_seconds, from, to, points]
+      properties:
+        range: { type: string }
+        source:
+          type: string
+          enum: [raw, 5m, 1h]
+          description: Where the points come from.
+        step_seconds:
+          type: integer
+          description: |
+            Expected distance between points: the bucket size, or for raw
+            data the agent's typical heartbeat interval.
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/MetricPoint" }
 
     # --- site checks ------------------------------------------------------------
 

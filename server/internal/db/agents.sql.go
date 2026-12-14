@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentExists = `-- name: AgentExists :one
+SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1)
+`
+
+func (q *Queries) AgentExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, agentExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const createAgent = `-- name: CreateAgent :one
 INSERT INTO agents (hostname, os, kernel, arch, agent_version, token_hash)
 VALUES ($1, $2, $3, $4, $5, $6)
