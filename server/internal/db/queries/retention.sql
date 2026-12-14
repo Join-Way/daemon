@@ -10,3 +10,18 @@ DELETE FROM heartbeats WHERE ctid IN (
 DELETE FROM check_results WHERE ctid IN (
     SELECT r.ctid FROM check_results r WHERE r.checked_at < @cutoff LIMIT @batch
 );
+
+-- name: DeleteMetrics5mBefore :execrows
+DELETE FROM metrics_5m WHERE ctid IN (
+    SELECT m.ctid FROM metrics_5m m WHERE m.bucket < @cutoff LIMIT @batch
+);
+
+-- name: DeleteMetrics1hBefore :execrows
+DELETE FROM metrics_1h WHERE ctid IN (
+    SELECT m.ctid FROM metrics_1h m WHERE m.bucket < @cutoff LIMIT @batch
+);
+
+-- name: DeleteInventoryEventsBefore :execrows
+DELETE FROM inventory_events WHERE ctid IN (
+    SELECT e.ctid FROM inventory_events e WHERE e.occurred_at < @cutoff LIMIT @batch
+);
