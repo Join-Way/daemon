@@ -5,7 +5,7 @@ import { AlertsPanel } from "@/components/AlertsPanel";
 import { AppHeader } from "@/components/AppHeader";
 import { LoginForm } from "@/components/LoginForm";
 import { ServerPage } from "@/components/ServerPage";
-import { ServerTable } from "@/components/ServerTable";
+import { ServersOverview } from "@/components/ServersOverview";
 import { SitesPanel } from "@/components/SitesPanel";
 import { useRoute } from "@/lib/route";
 import { useAdminToken } from "@/lib/token";
@@ -88,9 +88,19 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         ) : (
           <>
             <h1 className="sr-only capitalize">{route.tab}</h1>
-            {tab === "servers" && agents.data && (
-              <ServerTable agents={agentList} now={now} onRemove={confirmRemove} />
-            )}
+            {tab === "servers" &&
+              (agents.data && checks.data && alerts.data ? (
+                <ServersOverview
+                  token={token}
+                  agents={agentList}
+                  alerts={alertList}
+                  checks={checkList}
+                  now={now}
+                  onRemove={confirmRemove}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading…</p>
+              ))}
             {tab === "sites" && checks.data && (
               <SitesPanel token={token} checks={checkList} now={now} />
             )}

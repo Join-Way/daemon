@@ -127,6 +127,13 @@
   pre {
     @apply font-mono;
   }
+  /* Commands and versions must read as typed: "--" is not a dash. */
+  code,
+  kbd,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+  }
 }
 
 /* Metric charts: one series per chart, so one hue. */

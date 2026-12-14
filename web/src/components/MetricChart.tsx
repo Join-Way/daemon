@@ -16,12 +16,16 @@ type Datum = { t: number; avg: number; max: number; samples: number };
  * heartbeat or bucket is an outage and must show as a break, never as a
  * line drawn across it (ADR-0004: gaps are data).
  */
-export function splitRuns<T extends { t: number }>(points: T[], stepMs: number): T[][] {
+export function splitRuns<T extends { t: number }>(
+  points: T[],
+  stepMs: number,
+  gapSteps = GAP_STEPS,
+): T[][] {
   const runs: T[][] = [];
   let run: T[] = [];
   for (const p of points) {
     const prev = run[run.length - 1];
-    if (prev && p.t - prev.t > stepMs * GAP_STEPS) {
+    if (prev && p.t - prev.t > stepMs * gapSteps) {
       runs.push(run);
       run = [];
     }
@@ -223,5 +227,58 @@ export function MetricChart({
         <span>{timeFmt.format(t1)}</span>
       </div>
     </figure>
+  );
+}
+
+/** A time slot without data is omitted by the server, so one missing slot is a gap. */
+const SPARK_GAP_STEPS = 1.5;
+
+/**
+ * A small unlabelled trend line: no axes and no hover, so the value it shows
+ * must be written next to it. Breaks mean no data.
+ */
+export function Sparkline({
+  points,
+  from,
+  to,
+  stepSeconds,
+  floor = 0,
+  label,
+  className = "h-6 w-24",
+}: {
+  points: { t: number; v: number }[];
+  from: number;
+  to: number;
+  stepSeconds: number;
+  /** The smallest top of the y axis, so a flat low line stays low. */
+  floor?: number;
+  label: string;
+  className?: string;
+}) {
+  const top = Math.max(floor, ...points.map((p) => p.v)) || 1;
+  // Each point sits in the middle of its slot.
+  const x = (t: number) => ((t + stepSeconds * 500 - from) / (to - from || 1)) * 100;
+  const y = (v: number) => 22 - (v / top) * 20;
+  return (
+    <svg
+      viewBox="0 0 100 24"
+      preserveAspectRatio="none"
+      className={className}
+      role="img"
+      aria-label={label}
+    >
+      {splitRuns(points, stepSeconds * 1000, SPARK_GAP_STEPS).map((run) => (
+        <polyline
+          key={run[0]?.t}
+          className="metric-line"
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+          // A lone point is a zero-length line: its round caps draw a dot.
+          points={(run.length === 1 ? [...run, ...run] : run)
+            .map((p) => `${x(p.t)},${y(p.v)}`)
+            .join(" ")}
+        />
+      ))}
+    </svg>
   );
 }

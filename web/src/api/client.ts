@@ -16,6 +16,8 @@ export type InventoryEvent = Schemas["InventoryEvent"];
 export type InventoryEventList = Schemas["InventoryEventList"];
 export type MetricSeries = Schemas["MetricSeries"];
 export type MetricPoint = Schemas["MetricPoint"];
+export type SparklineList = Schemas["SparklineList"];
+export type SparklinePoint = Schemas["SparklinePoint"];
 export type MetricRange = NonNullable<
   NonNullable<paths["/api/v1/agents/{agent_id}/metrics"]["get"]["parameters"]["query"]>["range"]
 >;
@@ -94,6 +96,8 @@ export const api = {
       undefined,
       signal,
     ),
+  sparklines: (token: string, signal?: AbortSignal) =>
+    request<SparklineList>(token, "GET", "/api/v1/agents/sparklines?range=24h", undefined, signal),
   deleteAgent: (token: string, id: string) =>
     request<void>(token, "DELETE", `/api/v1/agents/${id}`),
   checks: (token: string, signal?: AbortSignal) =>
