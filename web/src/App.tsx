@@ -2,15 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type AgentSummary, api, UnauthorizedError } from "@/api/client";
 import { AlertsPanel } from "@/components/AlertsPanel";
+import { AppHeader } from "@/components/AppHeader";
 import { LoginForm } from "@/components/LoginForm";
 import { ServerPage } from "@/components/ServerPage";
 import { ServerTable } from "@/components/ServerTable";
 import { SitesPanel } from "@/components/SitesPanel";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatAgo } from "@/lib/format";
 import { useRoute } from "@/lib/route";
 import { useAdminToken } from "@/lib/token";
 
@@ -30,7 +26,7 @@ const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError)
 
 function Dashboard({ token, onLogout }: { token: string; onLogout: () => void }) {
   const now = useNow();
-  const [route, setTab] = useRoute();
+  const route = useRoute();
   const queryClient = useQueryClient();
   const common = { refetchInterval: REFRESH_MS, retry } as const;
   const agents = useQuery({
@@ -63,8 +59,6 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   const agentList = agents.data?.agents ?? [];
   const checkList = checks.data?.checks ?? [];
   const alertList = alerts.data?.alerts ?? [];
-  const online = agentList.filter((a) => a.status === "online").length;
-  const sitesDown = checkList.filter((c) => c.status === "down").length;
   const critical = alertList.filter((a) => a.severity === "critical").length;
   const anyError = [agents, checks, alerts].some((q) => q.isError);
   const updatedAt = agents.dataUpdatedAt ? new Date(agents.dataUpdatedAt).toISOString() : null;
@@ -75,61 +69,41 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     }
   }
 
-  return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">daemon</h1>
-          <p className="text-muted-foreground text-sm">
-            {agents.isPending
-              ? "Loading…"
-              : `${agentList.length} servers · ${online} online · ${checkList.length} sites · ${sitesDown} down`}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-muted-foreground text-xs" aria-live="polite">
-            {anyError && !unauthorized
-              ? "Server unreachable, retrying…"
-              : updatedAt && `Updated ${formatAgo(updatedAt, now)}`}
-          </span>
-          <ThemeToggle />
-          <Button variant="outline" size="sm" onClick={onLogout}>
-            Sign out
-          </Button>
-        </div>
-      </header>
+  const tab = route.view === "tab" ? route.tab : "servers";
 
-      {route.view === "server" ? (
-        <ServerPage token={token} id={route.id} now={now} />
-      ) : (
-        <Tabs value={route.tab} onValueChange={setTab} className="gap-4">
-          <TabsList>
-            <TabsTrigger value="servers">Servers</TabsTrigger>
-            <TabsTrigger value="sites">Sites</TabsTrigger>
-            <TabsTrigger value="alerts" className="gap-1.5">
-              Alerts
-              {alertList.length > 0 && (
-                <Badge variant={critical > 0 ? "destructive" : "outline"}>{alertList.length}</Badge>
-              )}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="servers">
-            {agents.data && <ServerTable agents={agentList} now={now} onRemove={confirmRemove} />}
-          </TabsContent>
-          <TabsContent value="sites">
-            {checks.data && <SitesPanel token={token} checks={checkList} now={now} />}
-          </TabsContent>
-          <TabsContent value="alerts">
-            {alerts.data && (
+  return (
+    <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 py-6 sm:px-10">
+      <AppHeader
+        tab={tab}
+        alertCount={alertList.length}
+        critical={critical > 0}
+        updatedAt={updatedAt}
+        unreachable={anyError && !unauthorized}
+        now={now}
+        onLogout={onLogout}
+      />
+      <main className="flex flex-col gap-6">
+        {route.view === "server" ? (
+          <ServerPage token={token} id={route.id} now={now} />
+        ) : (
+          <>
+            <h1 className="sr-only capitalize">{route.tab}</h1>
+            {tab === "servers" && agents.data && (
+              <ServerTable agents={agentList} now={now} onRemove={confirmRemove} />
+            )}
+            {tab === "sites" && checks.data && (
+              <SitesPanel token={token} checks={checkList} now={now} />
+            )}
+            {tab === "alerts" && alerts.data && (
               <AlertsPanel
                 alerts={alertList}
                 telegramEnabled={alerts.data.telegram_enabled}
                 now={now}
               />
             )}
-          </TabsContent>
-        </Tabs>
-      )}
+          </>
+        )}
+      </main>
     </div>
   );
 }
