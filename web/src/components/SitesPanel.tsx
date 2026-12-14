@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api, type CheckOut } from "@/api/client";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,21 +14,9 @@ import {
 } from "@/components/ui/table";
 import { daysUntil, expiryLevel, formatAgo } from "@/lib/format";
 import { levelClass } from "./levels";
+import { StatusChip } from "./StatusChip";
 
-function StatusBadge({ check }: { check: CheckOut }) {
-  const variants = {
-    up: { variant: "secondary", dot: "bg-ok", label: "up" },
-    down: { variant: "destructive", dot: "bg-crit", label: "down" },
-    pending: { variant: "outline", dot: "bg-muted-foreground", label: "pending" },
-  } as const;
-  const v = variants[check.status];
-  return (
-    <Badge variant={v.variant} className="gap-1.5">
-      <span aria-hidden className={`size-1.5 rounded-full ${v.dot}`} />
-      {v.label}
-    </Badge>
-  );
-}
+const STATUS_TONE = { up: "ok", down: "crit", pending: "idle" } as const;
 
 function Expiry({
   iso,
@@ -131,103 +118,102 @@ export function SitesPanel({
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <AddSiteForm token={token} />
+    <section aria-label="Sites" className="overflow-hidden rounded-xl border bg-card">
+      <div className="border-b px-4 py-3">
+        <AddSiteForm token={token} />
+      </div>
       {checks.length === 0 ? (
-        <div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
+        <div className="p-10 text-center text-sm text-muted-foreground">
           No sites yet. Add a URL above: daemon checks it every minute, watches its TLS certificate
           and the domain's expiry date.
         </div>
       ) : (
-        <div className="rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Status</TableHead>
-                <TableHead>Site</TableHead>
-                <TableHead className="text-right">Response</TableHead>
-                <TableHead className="text-right">Uptime 24h</TableHead>
-                <TableHead className="text-right">Certificate</TableHead>
-                <TableHead className="text-right">Domain</TableHead>
-                <TableHead>Checked</TableHead>
-                <TableHead />
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Status</TableHead>
+              <TableHead>Site</TableHead>
+              <TableHead className="text-right">Response</TableHead>
+              <TableHead className="text-right">Uptime 24h</TableHead>
+              <TableHead className="text-right">Certificate</TableHead>
+              <TableHead className="text-right">Domain</TableHead>
+              <TableHead>Checked</TableHead>
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {checks.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell>
+                  <StatusChip tone={STATUS_TONE[c.status]} label={c.status} />
+                </TableCell>
+                <TableCell className="max-w-80">
+                  <div className="text-[15px] font-semibold">{c.name}</div>
+                  <a
+                    href={c.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="block truncate font-mono text-xs text-muted-foreground hover:underline"
+                  >
+                    {c.url}
+                  </a>
+                  {c.last_error && (
+                    <div className="text-destructive truncate text-xs" title={c.last_error}>
+                      {c.last_error}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {c.last_http_status ?? "—"}
+                  {c.last_latency_ms !== null && (
+                    <span className="text-muted-foreground text-xs"> · {c.last_latency_ms} ms</span>
+                  )}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {c.uptime_24h === null || c.uptime_24h === undefined
+                    ? "—"
+                    : `${c.uptime_24h.toFixed(c.uptime_24h === 100 ? 0 : 2)}%`}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  <Expiry
+                    iso={c.cert_expires_at}
+                    error={c.url.startsWith("https://") ? c.cert_error : null}
+                    warn={14}
+                    crit={3}
+                    now={now}
+                  />
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  <Expiry
+                    iso={c.domain_expires_at}
+                    error={c.domain_error}
+                    warn={30}
+                    crit={7}
+                    now={now}
+                  />
+                </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                  {formatAgo(c.last_checked_at, now)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      if (window.confirm(`Stop checking ${c.name}?`)) remove.mutate(c.id);
+                    }}
+                  >
+                    Remove<span className="sr-only"> {c.name}</span>
+                  </Button>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {checks.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell>
-                    <StatusBadge check={c} />
-                  </TableCell>
-                  <TableCell className="max-w-80">
-                    <div className="font-medium">{c.name}</div>
-                    <a
-                      href={c.url}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="text-muted-foreground block truncate text-xs hover:underline"
-                    >
-                      {c.url}
-                    </a>
-                    {c.last_error && (
-                      <div className="text-destructive truncate text-xs" title={c.last_error}>
-                        {c.last_error}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {c.last_http_status ?? "—"}
-                    {c.last_latency_ms !== null && (
-                      <span className="text-muted-foreground text-xs">
-                        {" "}
-                        · {c.last_latency_ms} ms
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {c.uptime_24h === null || c.uptime_24h === undefined
-                      ? "—"
-                      : `${c.uptime_24h.toFixed(c.uptime_24h === 100 ? 0 : 2)}%`}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    <Expiry
-                      iso={c.cert_expires_at}
-                      error={c.url.startsWith("https://") ? c.cert_error : null}
-                      warn={14}
-                      crit={3}
-                      now={now}
-                    />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    <Expiry
-                      iso={c.domain_expires_at}
-                      error={c.domain_error}
-                      warn={30}
-                      crit={7}
-                      now={now}
-                    />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-xs">
-                    {formatAgo(c.last_checked_at, now)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={remove.isPending}
-                      onClick={() => {
-                        if (window.confirm(`Stop checking ${c.name}?`)) remove.mutate(c.id);
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </section>
   );
 }
