@@ -124,6 +124,31 @@ type InsertInventoryEventsParams struct {
 	NewVersion *string
 }
 
+const listAgentIDs = `-- name: ListAgentIDs :many
+SELECT id FROM agents ORDER BY hostname, id
+`
+
+// In the order of ListAgents.
+func (q *Queries) ListAgentIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listAgentIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgents = `-- name: ListAgents :many
 SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
        a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,

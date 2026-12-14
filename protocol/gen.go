@@ -178,6 +178,24 @@ func (e MetricSeriesSource) Valid() bool {
 	}
 }
 
+// Defines values for GetSparklinesParamsRange.
+const (
+	GetSparklinesParamsRangeN24h GetSparklinesParamsRange = "24h"
+	GetSparklinesParamsRangeN7d  GetSparklinesParamsRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the GetSparklinesParamsRange enum.
+func (e GetSparklinesParamsRange) Valid() bool {
+	switch e {
+	case GetSparklinesParamsRangeN24h:
+		return true
+	case GetSparklinesParamsRangeN7d:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetAgentMetricsParamsRange.
 const (
 	GetAgentMetricsParamsRangeN1h  GetAgentMetricsParamsRange = "1h"
@@ -526,6 +544,37 @@ type RegisterResponse struct {
 	AgentToken string `json:"agent_token"`
 }
 
+// Sparkline defines model for Sparkline.
+type Sparkline struct {
+	AgentId string `json:"agent_id"`
+
+	// Points Oldest first; empty when the agent has no rollups in the range.
+	Points []SparklinePoint `json:"points"`
+}
+
+// SparklineList defines model for SparklineList.
+type SparklineList struct {
+	Agents []Sparkline `json:"agents"`
+	From   time.Time   `json:"from"`
+	Range  string      `json:"range"`
+
+	// StepSeconds Length of one time slot.
+	StepSeconds int `json:"step_seconds"`
+
+	// To End of the last slot.
+	To time.Time `json:"to"`
+}
+
+// SparklinePoint defines model for SparklinePoint.
+type SparklinePoint struct {
+	DiskUsedPctAvg *float64 `json:"disk_used_pct_avg"`
+	Load1Avg       float64  `json:"load1_avg"`
+	MemUsedPctAvg  *float64 `json:"mem_used_pct_avg"`
+
+	// T Start of the time slot.
+	T time.Time `json:"t"`
+}
+
 // Task A unit of work for the agent. Mutating kinds carry an operator-signed
 // envelope (ADR-0001); the server relays envelope_b64, key_id and sig_b64
 // untouched and never produces them itself.
@@ -596,6 +645,14 @@ type NotFound = Error
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
+
+// GetSparklinesParams defines parameters for GetSparklines.
+type GetSparklinesParams struct {
+	Range *GetSparklinesParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetSparklinesParamsRange defines parameters for GetSparklines.
+type GetSparklinesParamsRange string
 
 // ListInventoryEventsParams defines parameters for ListInventoryEvents.
 type ListInventoryEventsParams struct {

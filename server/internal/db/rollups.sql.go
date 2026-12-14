@@ -263,3 +263,131 @@ func (q *Queries) RollupMetrics5m(ctx context.Context, arg RollupMetrics5mParams
 	}
 	return result.RowsAffected(), nil
 }
+
+const sparkline1h = `-- name: Sparkline1h :many
+SELECT agent_id,
+       date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::timestamptz AS slot,
+       sum(sample_count)::float8 AS samples,
+       sum(load1_avg * sample_count)::float8 AS load1_sum,
+       coalesce(sum(mem_used_pct_avg * sample_count), 0)::float8 AS mem_sum,
+       coalesce(sum(sample_count) FILTER (WHERE mem_used_pct_avg IS NOT NULL), 0)::float8 AS mem_samples,
+       coalesce(sum(disk_used_pct_avg * sample_count), 0)::float8 AS disk_sum,
+       coalesce(sum(sample_count) FILTER (WHERE disk_used_pct_avg IS NOT NULL), 0)::float8 AS disk_samples
+FROM metrics_1h
+WHERE bucket >= $2 AND bucket < $3
+GROUP BY agent_id, slot
+ORDER BY agent_id, slot
+`
+
+type Sparkline1hParams struct {
+	StepSeconds float64
+	FromTime    time.Time
+	ToTime      time.Time
+}
+
+type Sparkline1hRow struct {
+	AgentID     uuid.UUID
+	Slot        time.Time
+	Samples     float64
+	Load1Sum    float64
+	MemSum      float64
+	MemSamples  float64
+	DiskSum     float64
+	DiskSamples float64
+}
+
+// Every agent's buckets in [from, to), averaged into slots of equal length
+// counted from from_time. Averages are weighted by the sample count, and
+// returned as sum and weight so that an unreadable source stays unknown.
+func (q *Queries) Sparkline1h(ctx context.Context, arg Sparkline1hParams) ([]Sparkline1hRow, error) {
+	rows, err := q.db.Query(ctx, sparkline1h, arg.StepSeconds, arg.FromTime, arg.ToTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Sparkline1hRow
+	for rows.Next() {
+		var i Sparkline1hRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Slot,
+			&i.Samples,
+			&i.Load1Sum,
+			&i.MemSum,
+			&i.MemSamples,
+			&i.DiskSum,
+			&i.DiskSamples,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sparkline5m = `-- name: Sparkline5m :many
+SELECT agent_id,
+       date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::timestamptz AS slot,
+       sum(sample_count)::float8 AS samples,
+       sum(load1_avg * sample_count)::float8 AS load1_sum,
+       coalesce(sum(mem_used_pct_avg * sample_count), 0)::float8 AS mem_sum,
+       coalesce(sum(sample_count) FILTER (WHERE mem_used_pct_avg IS NOT NULL), 0)::float8 AS mem_samples,
+       coalesce(sum(disk_used_pct_avg * sample_count), 0)::float8 AS disk_sum,
+       coalesce(sum(sample_count) FILTER (WHERE disk_used_pct_avg IS NOT NULL), 0)::float8 AS disk_samples
+FROM metrics_5m
+WHERE bucket >= $2 AND bucket < $3
+GROUP BY agent_id, slot
+ORDER BY agent_id, slot
+`
+
+type Sparkline5mParams struct {
+	StepSeconds float64
+	FromTime    time.Time
+	ToTime      time.Time
+}
+
+type Sparkline5mRow struct {
+	AgentID     uuid.UUID
+	Slot        time.Time
+	Samples     float64
+	Load1Sum    float64
+	MemSum      float64
+	MemSamples  float64
+	DiskSum     float64
+	DiskSamples float64
+}
+
+// Every agent's buckets in [from, to), averaged into slots of equal length
+// counted from from_time. Averages are weighted by the sample count, and
+// returned as sum and weight so that an unreadable source stays unknown.
+func (q *Queries) Sparkline5m(ctx context.Context, arg Sparkline5mParams) ([]Sparkline5mRow, error) {
+	rows, err := q.db.Query(ctx, sparkline5m, arg.StepSeconds, arg.FromTime, arg.ToTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Sparkline5mRow
+	for rows.Next() {
+		var i Sparkline5mRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Slot,
+			&i.Samples,
+			&i.Load1Sum,
+			&i.MemSum,
+			&i.MemSamples,
+			&i.DiskSum,
+			&i.DiskSamples,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

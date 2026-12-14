@@ -68,3 +68,7 @@ DELETE FROM agents WHERE id = $1;
 
 -- name: AgentExists :one
 SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1);
+
+-- name: ListAgentIDs :many
+-- In the order of ListAgents.
+SELECT id FROM agents ORDER BY hostname, id;
