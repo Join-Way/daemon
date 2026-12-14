@@ -34,10 +34,7 @@ function StatusBadge({ agent, now }: { agent: AgentSummary; now: number }) {
   return (
     <div className="flex flex-col gap-0.5">
       <Badge variant={online ? "secondary" : "destructive"} className="gap-1.5">
-        <span
-          aria-hidden
-          className={`size-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-destructive"}`}
-        />
+        <span aria-hidden className={`size-1.5 rounded-full ${online ? "bg-ok" : "bg-crit"}`} />
         {online ? "online" : "offline"}
       </Badge>
       <span className="text-muted-foreground text-xs">{formatAgo(agent.last_seen_at, now)}</span>
@@ -68,11 +65,7 @@ function UpdatesCell({ agent }: { agent: AgentSummary }) {
         </Badge>
       )}
       {agent.reboot_required && (
-        <Badge
-          variant="outline"
-          className="border-amber-500/60"
-          title="The host waits for a reboot"
-        >
+        <Badge variant="outline" title="The host waits for a reboot">
           reboot
         </Badge>
       )}
