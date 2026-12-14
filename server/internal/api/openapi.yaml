@@ -801,7 +801,7 @@ components:
         id: { type: integer, format: int64 }
         kind:
           type: string
-          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required]
+          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required, disk_usage]
         severity: { type: string, enum: [warning, critical] }
         subject: { type: string }
         details: { type: object, additionalProperties: true }
