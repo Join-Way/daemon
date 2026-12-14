@@ -66,3 +66,14 @@ export function expiryLevel(days: number | null, warnDays: number, critDays: num
   if (days <= warnDays) return "warn";
   return "ok";
 }
+
+/** "45m", "7h 12m", "12d 3h". */
+export function formatUptime(seconds: number): string {
+  if (!seconds || seconds < 0) return "—";
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return `${days}d ${hours % 24}h`;
+  if (hours > 0) return `${hours}h ${minutes % 60}m`;
+  return `${minutes}m`;
+}
