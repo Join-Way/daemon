@@ -33,6 +33,9 @@ type Config struct {
 	// Days a security update or a reboot may stay pending before an alert.
 	SecurityUpdateWarnDays int
 	RebootWarnDays         int
+	// Disk usage percentages that trigger warning and critical alerts.
+	DiskWarnPct int
+	DiskCritPct int
 
 	RetentionRawDays          int
 	Retention5mDays           int
@@ -72,6 +75,8 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 
 		SecurityUpdateWarnDays: r.positive("DAEMON_SECURITY_UPDATE_WARN_DAYS", 3),
 		RebootWarnDays:         r.positive("DAEMON_REBOOT_WARN_DAYS", 7),
+		DiskWarnPct:            r.percent("DAEMON_DISK_WARN_PCT", 80),
+		DiskCritPct:            r.percent("DAEMON_DISK_CRIT_PCT", 90),
 
 		RetentionRawDays:          r.positive("DAEMON_RETENTION_RAW_DAYS", 7),
 		Retention5mDays:           r.positive("DAEMON_RETENTION_5M_DAYS", 90),
@@ -81,6 +86,9 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if c.EnrollToken != "" && c.EnrollToken == c.AdminToken {
 		r.fail("DAEMON_ADMIN_TOKEN must differ from DAEMON_ENROLL_TOKEN")
+	}
+	if c.DiskWarnPct <= 100 && c.DiskCritPct <= 100 && c.DiskWarnPct >= c.DiskCritPct {
+		r.fail("DAEMON_DISK_WARN_PCT (%d) must be less than DAEMON_DISK_CRIT_PCT (%d)", c.DiskWarnPct, c.DiskCritPct)
 	}
 	if len(r.errs) > 0 {
 		return Config{}, errors.Join(r.errs...)
@@ -134,6 +142,15 @@ func (r *reader) positive(name string, def int) int {
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
 		r.fail("%s must be a positive integer, got %q", name, v)
+		return def
+	}
+	return n
+}
+
+func (r *reader) percent(name string, def int) int {
+	n := r.positive(name, def)
+	if n > 100 {
+		r.fail("%s must be between 1 and 100, got %d", name, n)
 		return def
 	}
 	return n

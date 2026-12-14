@@ -28,6 +28,7 @@ const (
 	KindDomainExpiring = "domain_expiring"
 	KindSecurityUpdate = "security_updates"
 	KindRebootPending  = "reboot_required"
+	KindDiskUsage      = "disk_usage"
 
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
@@ -54,6 +55,9 @@ type Thresholds struct {
 	// Days a security update or a reboot may stay pending (ADR-0005).
 	SecurityUpdateWarnDays int
 	RebootWarnDays         int
+	// Disk usage percentages that trigger warning and critical alerts.
+	DiskWarnPct int
+	DiskCritPct int
 }
 
 // Problem is one current issue. Key identifies it across runs, for example
@@ -77,7 +81,12 @@ func AgentKey(agentID string) string { return KindAgentOffline + ":" + agentID }
 
 // AgentKeys are every alert key an agent can have.
 func AgentKeys(agentID string) []string {
-	return []string{AgentKey(agentID), KindSecurityUpdate + ":" + agentID, KindRebootPending + ":" + agentID}
+	return []string{
+		AgentKey(agentID),
+		KindSecurityUpdate + ":" + agentID,
+		KindRebootPending + ":" + agentID,
+		KindDiskUsage + ":" + agentID,
+	}
 }
 
 // CheckKeys are every alert key a check can have.
@@ -142,6 +151,30 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 			Subject:  r.Hostname,
 			Details:  map[string]any{"pending_since": iso(*r.RebootRequiredSince), "reasons": reasons},
 		})
+	}
+
+	if th.DiskWarnPct > 0 {
+		disks, err := q.ListAgentDiskUsage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range disks {
+			pct := diskUsedPct(d.DiskTotalBytes, d.DiskFreeBytes)
+			if pct < th.DiskWarnPct {
+				continue
+			}
+			sev := SeverityWarning
+			if th.DiskCritPct > 0 && pct >= th.DiskCritPct {
+				sev = SeverityCritical
+			}
+			problems = append(problems, Problem{
+				Key:      KindDiskUsage + ":" + d.ID.String(),
+				Kind:     KindDiskUsage,
+				Severity: sev,
+				Subject:  d.Hostname,
+				Details:  map[string]any{"used_pct": pct, "disk_total_bytes": d.DiskTotalBytes},
+			})
+		}
 	}
 
 	checks, err := q.ListAllChecks(ctx)
@@ -288,6 +321,15 @@ func jsonEqual(a, b []byte) bool {
 	ax, _ := json.Marshal(x)
 	by, _ := json.Marshal(y)
 	return bytes.Equal(ax, by)
+}
+
+func diskUsedPct(total, free int64) int {
+	if total <= 0 {
+		return 0
+	}
+	used := float64(total-free) * 100 / float64(total)
+	used = min(100, max(0, used))
+	return int(math.Floor(used))
 }
 
 func ptr[T any](v T) *T { return &v }

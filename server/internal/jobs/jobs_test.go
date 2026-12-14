@@ -34,7 +34,7 @@ var (
 func testConfig() config.Config {
 	return config.Config{
 		OfflineAfter: 90 * time.Second, CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30,
-		SecurityUpdateWarnDays: 3, RebootWarnDays: 7,
+		SecurityUpdateWarnDays: 3, RebootWarnDays: 7, DiskWarnPct: 80, DiskCritPct: 90,
 		AlertLanguage: "ru", RetentionRawDays: 7, RetentionCheckResultsDays: 30,
 		Retention5mDays: 90, Retention1hDays: 730, RetentionInventoryDays: 365,
 	}
@@ -670,5 +670,66 @@ func TestRebootPendingTooLongAlert(t *testing.T) {
 	e.exec("UPDATE agents SET reboot_required = false, reboot_required_since = NULL WHERE id = $1", agent)
 	if c := e.evaluate(now); c.Resolved != 1 {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func (e *tenv) setDisk(agent uuid.UUID, total, free int64) {
+	e.t.Helper()
+	metrics, err := json.Marshal(map[string]any{"disk_total_bytes": total, "disk_free_bytes": free})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.exec("UPDATE agents SET last_metrics = $2 WHERE id = $1", agent, metrics)
+}
+
+func TestDiskUsageWarnsEscalatesAndResolves(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("db-1", &now)
+
+	// Unreadable (total = 0) and below threshold (< 80%) stay silent.
+	e.setDisk(agent, 0, 0)
+	if e.evaluate(now); len(e.openAlerts(alerts.KindDiskUsage)) != 0 {
+		t.Fatal("alerted on zero disk total")
+	}
+	e.setDisk(agent, 1000, 201) // 79.9% -> floor 79
+	if e.evaluate(now); len(e.openAlerts(alerts.KindDiskUsage)) != 0 {
+		t.Fatal("alerted below 80%")
+	}
+
+	// 80% opens a warning.
+	e.setDisk(agent, 1000, 200)
+	if c := e.evaluate(now); c.Opened != 1 {
+		t.Fatalf("opened %+v", c)
+	}
+	open := e.openAlerts(alerts.KindDiskUsage)
+	if len(open) != 1 || open[0].Severity != alerts.SeverityWarning || open[0].Subject != "db-1" {
+		t.Fatalf("%+v", open)
+	}
+
+	// Minor free-space jitter inside the same integer percent does not churn details.
+	e.setDisk(agent, 1000, 195) // 80.5% -> still floor 80
+	if c := e.evaluate(now); c != (alerts.Counts{}) {
+		t.Fatalf("unexpected change %+v", c)
+	}
+
+	// 91% escalates to critical; dipping back to 85% keeps critical while open.
+	e.setDisk(agent, 1000, 90)
+	if c := e.evaluate(now); c.Escalated != 1 {
+		t.Fatalf("escalated %+v", c)
+	}
+	e.setDisk(agent, 1000, 150)
+	e.evaluate(now)
+	if open := e.openAlerts(alerts.KindDiskUsage); len(open) != 1 || open[0].Severity != alerts.SeverityCritical {
+		t.Fatalf("severity dropped: %+v", open)
+	}
+
+	// Reclaiming space below 80% resolves the alert.
+	e.setDisk(agent, 1000, 300)
+	if c := e.evaluate(now); c.Resolved != 1 {
+		t.Fatalf("resolved %+v", c)
+	}
+	if got := strings.Join(e.events(), ","); got != "opened,escalated,resolved" {
+		t.Fatalf("events %s", got)
 	}
 }

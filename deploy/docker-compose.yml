@@ -50,6 +50,8 @@ services:
       DAEMON_DOMAIN_WARN_DAYS: ${DAEMON_DOMAIN_WARN_DAYS:-30}
       DAEMON_SECURITY_UPDATE_WARN_DAYS: ${DAEMON_SECURITY_UPDATE_WARN_DAYS:-3}
       DAEMON_REBOOT_WARN_DAYS: ${DAEMON_REBOOT_WARN_DAYS:-7}
+      DAEMON_DISK_WARN_PCT: ${DAEMON_DISK_WARN_PCT:-80}
+      DAEMON_DISK_CRIT_PCT: ${DAEMON_DISK_CRIT_PCT:-90}
     # The image is read-only and runs as an unprivileged user.
     read_only: true
     cap_drop: [ALL]

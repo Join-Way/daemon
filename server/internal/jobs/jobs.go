@@ -191,6 +191,7 @@ func Thresholds(c config.Config) alerts.Thresholds {
 	return alerts.Thresholds{
 		OfflineAfter: c.OfflineAfter, CertWarnDays: c.CertWarnDays, DomainWarnDays: c.DomainWarnDays,
 		SecurityUpdateWarnDays: c.SecurityUpdateWarnDays, RebootWarnDays: c.RebootWarnDays,
+		DiskWarnPct: c.DiskWarnPct, DiskCritPct: c.DiskCritPct,
 	}
 }
 

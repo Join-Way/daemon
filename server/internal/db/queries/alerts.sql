@@ -72,3 +72,17 @@ ORDER BY a.id;
 SELECT id, hostname, reboot_required_since, reboot_reasons FROM agents
 WHERE reboot_required AND reboot_required_since < $1
 ORDER BY id;
+
+-- name: ListAgentDiskUsage :many
+-- Latest reported disk totals of every agent that has sent valid disk metrics.
+SELECT id, hostname,
+       (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,
+       (last_metrics->>'disk_free_bytes')::bigint AS disk_free_bytes
+FROM agents
+WHERE last_metrics IS NOT NULL
+  AND (last_metrics ? 'disk_total_bytes')
+  AND (last_metrics ? 'disk_free_bytes')
+  AND (last_metrics->>'disk_total_bytes') ~ '^[0-9]+$'
+  AND (last_metrics->>'disk_free_bytes') ~ '^-?[0-9]+$'
+  AND (last_metrics->>'disk_total_bytes')::bigint > 0
+ORDER BY id;

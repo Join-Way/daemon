@@ -79,6 +79,53 @@ func (q *Queries) DeleteAlertsByKey(ctx context.Context, keys []string) error {
 	return err
 }
 
+const listAgentDiskUsage = `-- name: ListAgentDiskUsage :many
+SELECT id, hostname,
+       (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,
+       (last_metrics->>'disk_free_bytes')::bigint AS disk_free_bytes
+FROM agents
+WHERE last_metrics IS NOT NULL
+  AND (last_metrics ? 'disk_total_bytes')
+  AND (last_metrics ? 'disk_free_bytes')
+  AND (last_metrics->>'disk_total_bytes') ~ '^[0-9]+$'
+  AND (last_metrics->>'disk_free_bytes') ~ '^-?[0-9]+$'
+  AND (last_metrics->>'disk_total_bytes')::bigint > 0
+ORDER BY id
+`
+
+type ListAgentDiskUsageRow struct {
+	ID             uuid.UUID
+	Hostname       string
+	DiskTotalBytes int64
+	DiskFreeBytes  int64
+}
+
+// Latest reported disk totals of every agent that has sent valid disk metrics.
+func (q *Queries) ListAgentDiskUsage(ctx context.Context) ([]ListAgentDiskUsageRow, error) {
+	rows, err := q.db.Query(ctx, listAgentDiskUsage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentDiskUsageRow
+	for rows.Next() {
+		var i ListAgentDiskUsageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hostname,
+			&i.DiskTotalBytes,
+			&i.DiskFreeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAlerts = `-- name: ListAlerts :many
 SELECT id, key, kind, severity, subject, details, opened_at, resolved_at FROM alerts
 WHERE NOT $1::boolean OR resolved_at IS NULL

@@ -167,6 +167,7 @@ You get a message when a problem opens and when it is resolved:
 | Domain expiring | `DAEMON_DOMAIN_WARN_DAYS` (30) or fewer left |
 | Security updates not installed | a security update waits longer than `DAEMON_SECURITY_UPDATE_WARN_DAYS` (3) |
 | Reboot required | the host waits for a reboot longer than `DAEMON_REBOOT_WARN_DAYS` (7) |
+| Disk almost full | disk used reaches `DAEMON_DISK_WARN_PCT` (80%) or `DAEMON_DISK_CRIT_PCT` (90%) |
 
 Updates are read from the host's package manager as it already knows them;
 the agent never runs `apt-get update` or `dnf makecache` (that needs root and
