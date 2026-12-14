@@ -102,7 +102,7 @@ export function MetricChart({
   }
 
   return (
-    <figure className="flex flex-col gap-1">
+    <figure className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between text-sm">
         <span className="font-medium">{title}</span>
         <span className="text-muted-foreground tabular-nums text-xs" aria-live="polite">
