@@ -147,6 +147,21 @@ describe("attentionItems", () => {
     });
   });
 
+  it("shows disk only while the server holds an open alert, with the alert's severity", () => {
+    const full = makeAgent({
+      last_metrics: { ...BASE_METRICS, disk_total_bytes: 100, disk_free_bytes: 5 },
+    });
+    // 95% used but no alert: the server's thresholds decide, not the dashboard.
+    expect(attentionItems([full], [], [], NOW)).toEqual([]);
+    const alert = makeAlert({ severity: "warning", subject: "web-1" });
+    const items = attentionItems([full], [alert], [], NOW);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ key: "disk:agent-1", severity: "warning" });
+    // A resolved alert shows nothing.
+    const resolved = makeAlert({ resolved_at: "2026-12-14T11:00:00Z" });
+    expect(attentionItems([full], [resolved], [], NOW)).toEqual([]);
+  });
+
   it("suggests yum for yum hosts and deduplicates upgrade commands across hosts", () => {
     const h1 = makeAgent({
       id: "1",
