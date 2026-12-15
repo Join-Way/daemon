@@ -53,6 +53,7 @@ func (e AgentSummaryStatus) Valid() bool {
 const (
 	AgentOffline    AlertOutKind = "agent_offline"
 	CertExpiring    AlertOutKind = "cert_expiring"
+	DiskUsage       AlertOutKind = "disk_usage"
 	DomainExpiring  AlertOutKind = "domain_expiring"
 	RebootRequired  AlertOutKind = "reboot_required"
 	SecurityUpdates AlertOutKind = "security_updates"
@@ -65,6 +66,8 @@ func (e AlertOutKind) Valid() bool {
 	case AgentOffline:
 		return true
 	case CertExpiring:
+		return true
+	case DiskUsage:
 		return true
 	case DomainExpiring:
 		return true

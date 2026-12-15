@@ -79,6 +79,52 @@ func (q *Queries) DeleteAlertsByKey(ctx context.Context, keys []string) error {
 	return err
 }
 
+const listAgentDiskUsage = `-- name: ListAgentDiskUsage :many
+SELECT id, hostname, last_seen_at,
+       (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,
+       (last_metrics->>'disk_free_bytes')::bigint AS disk_free_bytes
+FROM agents
+WHERE last_metrics ? 'disk_total_bytes' AND last_metrics ? 'disk_free_bytes'
+ORDER BY id
+`
+
+type ListAgentDiskUsageRow struct {
+	ID             uuid.UUID
+	Hostname       string
+	LastSeenAt     *time.Time
+	DiskTotalBytes int64
+	DiskFreeBytes  int64
+}
+
+// Latest reported disk totals of every agent whose metrics carry both disk
+// fields. The server writes last_metrics from a typed struct, so the values
+// are always integers; total = 0 is filtered by the caller.
+func (q *Queries) ListAgentDiskUsage(ctx context.Context) ([]ListAgentDiskUsageRow, error) {
+	rows, err := q.db.Query(ctx, listAgentDiskUsage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentDiskUsageRow
+	for rows.Next() {
+		var i ListAgentDiskUsageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hostname,
+			&i.LastSeenAt,
+			&i.DiskTotalBytes,
+			&i.DiskFreeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAlerts = `-- name: ListAlerts :many
 SELECT id, key, kind, severity, subject, details, opened_at, resolved_at FROM alerts
 WHERE NOT $1::boolean OR resolved_at IS NULL

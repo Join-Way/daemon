@@ -98,3 +98,30 @@ func TestUpdateAndRebootMessages(t *testing.T) {
 		t.Errorf("resolved:\n%s", got)
 	}
 }
+
+func TestDiskUsageMessages(t *testing.T) {
+	opened := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	disk := Message{
+		Kind: KindDiskUsage, Severity: SeverityCritical, Subject: "db-1",
+		Details:  []byte(`{"used_pct": 92, "disk_total_bytes": 107374182400}`),
+		OpenedAt: opened,
+	}
+	en := Render(disk, EventOpened, "en")
+	for _, want := range []string{"🔴 <b>Disk almost full</b>: db-1", "Used: 92% of 100 GB"} {
+		if !strings.Contains(en, want) {
+			t.Errorf("en disk lacks %q:\n%s", want, en)
+		}
+	}
+	ru := Render(disk, EventOpened, "ru")
+	for _, want := range []string{"🔴 <b>Заканчивается место на диске</b>: db-1", "Занято: 92% из 100 GB"} {
+		if !strings.Contains(ru, want) {
+			t.Errorf("ru disk lacks %q:\n%s", want, ru)
+		}
+	}
+	resolvedAt := opened.Add(45 * time.Minute)
+	disk.ResolvedAt = &resolvedAt
+	got := Render(disk, EventResolved, "ru")
+	if !strings.Contains(got, "✅ <b>Место на диске в норме</b>: db-1") || !strings.Contains(got, "Длилось: 45 мин") {
+		t.Errorf("resolved ru:\n%s", got)
+	}
+}

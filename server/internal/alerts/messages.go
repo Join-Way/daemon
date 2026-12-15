@@ -26,6 +26,8 @@ var titles = map[string]map[titleKey]string{
 		{KindSecurityUpdate, "resolved"}: "Security updates installed",
 		{KindRebootPending, "open"}:      "Reboot required",
 		{KindRebootPending, "resolved"}:  "Reboot no longer required",
+		{KindDiskUsage, "open"}:          "Disk almost full",
+		{KindDiskUsage, "resolved"}:      "Disk space recovered",
 	},
 	"ru": {
 		{KindAgentOffline, "open"}:       "Сервер не на связи",
@@ -40,6 +42,8 @@ var titles = map[string]map[titleKey]string{
 		{KindSecurityUpdate, "resolved"}: "Обновления безопасности установлены",
 		{KindRebootPending, "open"}:      "Нужна перезагрузка",
 		{KindRebootPending, "resolved"}:  "Перезагрузка больше не нужна",
+		{KindDiskUsage, "open"}:          "Заканчивается место на диске",
+		{KindDiskUsage, "resolved"}:      "Место на диске в норме",
 	},
 }
 
@@ -47,10 +51,12 @@ var labels = map[string]map[string]string{
 	"en": {
 		"last_seen": "Last heartbeat", "error": "Error", "expires": "Expires", "duration": "Lasted",
 		"packages": "Packages", "pending_since": "Pending since", "reasons": "Because of", "more": "more",
+		"used": "Used", "of": "of",
 	},
 	"ru": {
 		"last_seen": "Последний heartbeat", "error": "Ошибка", "expires": "Истекает", "duration": "Длилось",
 		"packages": "Пакеты", "pending_since": "Ждёт с", "reasons": "Из-за", "more": "ещё",
+		"used": "Занято", "of": "из",
 	},
 }
 
@@ -111,8 +117,15 @@ func Render(m Message, event, lang string) string {
 			if reasons, ok := d["reasons"].([]any); ok && len(reasons) > 0 {
 				lines = append(lines, fmt.Sprintf("%s: %s", l["reasons"], nameList(d["reasons"], len(reasons), l["more"])))
 			}
+		case KindDiskUsage:
+			usedPct, _ := d["used_pct"].(float64)
+			line := fmt.Sprintf("%s: %.0f%%", l["used"], usedPct)
+			if total := fmtBytes(d["disk_total_bytes"]); total != "" {
+				line += fmt.Sprintf(" %s %s", l["of"], total)
+			}
+			lines = append(lines, line)
 		}
-	} else if m.ResolvedAt != nil && (m.Kind == KindAgentOffline || m.Kind == KindSiteDown) {
+	} else if m.ResolvedAt != nil && (m.Kind == KindAgentOffline || m.Kind == KindSiteDown || m.Kind == KindDiskUsage) {
 		lines = append(lines, fmt.Sprintf("%s: %s", l["duration"], duration(m.OpenedAt, *m.ResolvedAt, lang)))
 	}
 	return strings.Join(lines, "\n")
@@ -136,6 +149,23 @@ func nameList(v any, total int, more string) string {
 		out += fmt.Sprintf(" (+%d %s)", rest, more)
 	}
 	return out
+}
+
+func fmtBytes(v any) string {
+	n, ok := v.(float64)
+	if !ok || n <= 0 {
+		return ""
+	}
+	units := []string{"B", "KB", "MB", "GB", "TB", "PB"}
+	unit := 0
+	for n >= 1024 && unit < len(units)-1 {
+		n /= 1024
+		unit++
+	}
+	if n >= 10 || unit == 0 {
+		return fmt.Sprintf("%.0f %s", n, units[unit])
+	}
+	return fmt.Sprintf("%.1f %s", n, units[unit])
 }
 
 func fmtTime(v any) string {

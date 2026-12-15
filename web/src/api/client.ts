@@ -106,8 +106,8 @@ export const api = {
     request<CheckOut>(token, "POST", "/api/v1/checks", body),
   deleteCheck: (token: string, id: string) =>
     request<void>(token, "DELETE", `/api/v1/checks/${id}`),
-  alerts: (token: string, signal?: AbortSignal) =>
-    request<AlertList>(token, "GET", "/api/v1/alerts", undefined, signal),
+  alerts: (token: string, openOnly = true, signal?: AbortSignal) =>
+    request<AlertList>(token, "GET", `/api/v1/alerts?open_only=${openOnly}`, undefined, signal),
 };
 
 /** Kept for the login form: validates a token by listing agents. */

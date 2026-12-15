@@ -28,6 +28,7 @@ const (
 	KindDomainExpiring = "domain_expiring"
 	KindSecurityUpdate = "security_updates"
 	KindRebootPending  = "reboot_required"
+	KindDiskUsage      = "disk_usage"
 
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
@@ -54,6 +55,9 @@ type Thresholds struct {
 	// Days a security update or a reboot may stay pending (ADR-0005).
 	SecurityUpdateWarnDays int
 	RebootWarnDays         int
+	// Disk usage percentages that trigger warning and critical alerts.
+	DiskWarnPct int
+	DiskCritPct int
 }
 
 // Problem is one current issue. Key identifies it across runs, for example
@@ -77,7 +81,12 @@ func AgentKey(agentID string) string { return KindAgentOffline + ":" + agentID }
 
 // AgentKeys are every alert key an agent can have.
 func AgentKeys(agentID string) []string {
-	return []string{AgentKey(agentID), KindSecurityUpdate + ":" + agentID, KindRebootPending + ":" + agentID}
+	return []string{
+		AgentKey(agentID),
+		KindSecurityUpdate + ":" + agentID,
+		KindRebootPending + ":" + agentID,
+		KindDiskUsage + ":" + agentID,
+	}
 }
 
 // CheckKeys are every alert key a check can have.
@@ -143,6 +152,12 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 			Details:  map[string]any{"pending_since": iso(*r.RebootRequiredSince), "reasons": reasons},
 		})
 	}
+
+	diskProblems, err := diskProblems(ctx, q, th, now)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, diskProblems...)
 
 	checks, err := q.ListAllChecks(ctx)
 	if err != nil {
@@ -288,6 +303,85 @@ func jsonEqual(a, b []byte) bool {
 	ax, _ := json.Marshal(x)
 	by, _ := json.Marshal(y)
 	return bytes.Equal(ax, by)
+}
+
+// diskClearMarginPct is how far below the warning threshold usage must fall
+// before an open disk alert closes. Without it a disk hovering around the
+// threshold (logs growing, nightly logrotate) opens and closes an alert, with
+// a Telegram message each time.
+const diskClearMarginPct = 5
+
+// diskClearPct is the usage below which an open disk alert resolves.
+func diskClearPct(warn int) int { return max(1, warn-diskClearMarginPct) }
+
+// diskProblems lists hosts whose disk is too full. Only hosts that are
+// reporting are judged: the numbers of a silent host prove nothing, and the
+// offline alert already covers it. An alert that is open when its host goes
+// silent stays as it is until fresh numbers decide, so a host that drops off
+// does not produce a false "resolved".
+func diskProblems(ctx context.Context, q *db.Queries, th Thresholds, now time.Time) ([]Problem, error) {
+	disks, err := q.ListAgentDiskUsage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open, err := q.ListOpenAlerts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	wasOpen := make(map[string]db.Alert)
+	for _, a := range open {
+		if a.Kind == KindDiskUsage {
+			wasOpen[a.Key] = a
+		}
+	}
+	cutoff := now.Add(-th.OfflineAfter)
+	var problems []Problem
+	for _, d := range disks {
+		key := KindDiskUsage + ":" + d.ID.String()
+		prev, isOpen := wasOpen[key]
+		if d.LastSeenAt == nil || d.LastSeenAt.Before(cutoff) {
+			if isOpen {
+				problems = append(problems, holdDiskProblem(prev))
+			}
+			continue
+		}
+		pct := diskUsedPct(d.DiskTotalBytes, d.DiskFreeBytes)
+		if d.DiskTotalBytes <= 0 {
+			continue
+		}
+		stillOpen := isOpen && pct >= diskClearPct(th.DiskWarnPct)
+		if pct < th.DiskWarnPct && !stillOpen {
+			continue
+		}
+		sev := SeverityWarning
+		if th.DiskCritPct > 0 && pct >= th.DiskCritPct {
+			sev = SeverityCritical
+		}
+		problems = append(problems, Problem{
+			Key:      key,
+			Kind:     KindDiskUsage,
+			Severity: sev,
+			Subject:  d.Hostname,
+			Details:  map[string]any{"used_pct": pct, "disk_total_bytes": d.DiskTotalBytes},
+		})
+	}
+	return problems, nil
+}
+
+// holdDiskProblem repeats an open alert unchanged.
+func holdDiskProblem(a db.Alert) Problem {
+	var details map[string]any
+	_ = json.Unmarshal(a.Details, &details) // unreadable details are rewritten on the next fresh reading
+	return Problem{Key: a.Key, Kind: a.Kind, Severity: a.Severity, Subject: a.Subject, Details: details}
+}
+
+func diskUsedPct(total, free int64) int {
+	if total <= 0 {
+		return 0
+	}
+	used := float64(total-free) * 100 / float64(total)
+	used = min(100, max(0, used))
+	return int(math.Floor(used))
 }
 
 func ptr[T any](v T) *T { return &v }

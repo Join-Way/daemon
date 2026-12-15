@@ -34,7 +34,7 @@ var (
 func testConfig() config.Config {
 	return config.Config{
 		OfflineAfter: 90 * time.Second, CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30,
-		SecurityUpdateWarnDays: 3, RebootWarnDays: 7,
+		SecurityUpdateWarnDays: 3, RebootWarnDays: 7, DiskWarnPct: 80, DiskCritPct: 90,
 		AlertLanguage: "ru", RetentionRawDays: 7, RetentionCheckResultsDays: 30,
 		Retention5mDays: 90, Retention1hDays: 730, RetentionInventoryDays: 365,
 	}
@@ -670,5 +670,127 @@ func TestRebootPendingTooLongAlert(t *testing.T) {
 	e.exec("UPDATE agents SET reboot_required = false, reboot_required_since = NULL WHERE id = $1", agent)
 	if c := e.evaluate(now); c.Resolved != 1 {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func (e *tenv) setDisk(agent uuid.UUID, total, free int64) {
+	e.t.Helper()
+	metrics, err := json.Marshal(map[string]any{"disk_total_bytes": total, "disk_free_bytes": free})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.exec("UPDATE agents SET last_metrics = $2 WHERE id = $1", agent, metrics)
+}
+
+func TestDiskUsageWarnsEscalatesAndResolves(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("db-1", &now)
+
+	// Unreadable (total = 0) and below threshold (< 80%) stay silent.
+	e.setDisk(agent, 0, 0)
+	if e.evaluate(now); len(e.openAlerts(alerts.KindDiskUsage)) != 0 {
+		t.Fatal("alerted on zero disk total")
+	}
+	e.setDisk(agent, 1000, 201) // 79.9% -> floor 79
+	if e.evaluate(now); len(e.openAlerts(alerts.KindDiskUsage)) != 0 {
+		t.Fatal("alerted below 80%")
+	}
+
+	// 80% opens a warning.
+	e.setDisk(agent, 1000, 200)
+	if c := e.evaluate(now); c.Opened != 1 {
+		t.Fatalf("opened %+v", c)
+	}
+	open := e.openAlerts(alerts.KindDiskUsage)
+	if len(open) != 1 || open[0].Severity != alerts.SeverityWarning || open[0].Subject != "db-1" {
+		t.Fatalf("%+v", open)
+	}
+
+	// Minor free-space jitter inside the same integer percent does not churn details.
+	e.setDisk(agent, 1000, 195) // 80.5% -> still floor 80
+	if c := e.evaluate(now); c != (alerts.Counts{}) {
+		t.Fatalf("unexpected change %+v", c)
+	}
+
+	// 91% escalates to critical; dipping back to 85% keeps critical while open.
+	e.setDisk(agent, 1000, 90)
+	if c := e.evaluate(now); c.Escalated != 1 {
+		t.Fatalf("escalated %+v", c)
+	}
+	e.setDisk(agent, 1000, 150)
+	e.evaluate(now)
+	if open := e.openAlerts(alerts.KindDiskUsage); len(open) != 1 || open[0].Severity != alerts.SeverityCritical {
+		t.Fatalf("severity dropped: %+v", open)
+	}
+
+	// Reclaiming space below 80% resolves the alert.
+	e.setDisk(agent, 1000, 300)
+	if c := e.evaluate(now); c.Resolved != 1 {
+		t.Fatalf("resolved %+v", c)
+	}
+	if got := strings.Join(e.events(), ","); got != "opened,escalated,resolved" {
+		t.Fatalf("events %s", got)
+	}
+}
+
+func TestDiskUsageHysteresisAcrossThreshold(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("db-1", &now)
+
+	e.setDisk(agent, 1000, 200) // 80% opens
+	if c := e.evaluate(now); c.Opened != 1 {
+		t.Fatalf("opened %+v", c)
+	}
+	// Hovering around the threshold neither closes nor reopens the alert.
+	for _, free := range []int64{210, 190, 205, 250, 210, 195} { // 79%, 81%, 79.5%, 75%, 79%, 80.5%
+		e.setDisk(agent, 1000, free)
+		if c := e.evaluate(now); c.Resolved != 0 || c.Opened != 0 {
+			t.Fatalf("free=%d churned: %+v", free, c)
+		}
+	}
+	// Only clearly below the warning threshold (< 75%) resolves it.
+	e.setDisk(agent, 1000, 251) // 74.9% -> floor 74
+	if c := e.evaluate(now); c.Resolved != 1 {
+		t.Fatalf("resolved %+v", c)
+	}
+	// Once closed, 79% does not reopen: opening still needs the full threshold.
+	e.setDisk(agent, 1000, 210)
+	if c := e.evaluate(now); c != (alerts.Counts{}) {
+		t.Fatalf("reopened below threshold: %+v", c)
+	}
+	if got := strings.Join(e.events(), ","); got != "opened,resolved" {
+		t.Fatalf("events %s", got)
+	}
+}
+
+func TestDiskUsageIgnoresSilentHosts(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	silent := now.Add(-time.Hour)
+
+	// A silent host with old full-disk numbers opens nothing.
+	stale := e.addAgent("old-1", &silent)
+	e.setDisk(stale, 1000, 10)
+	if e.evaluate(now); len(e.openAlerts(alerts.KindDiskUsage)) != 0 {
+		t.Fatal("alerted on the numbers of a silent host")
+	}
+
+	// An alert open when the host goes silent stays, without a false "resolved".
+	live := e.addAgent("db-1", &now)
+	e.setDisk(live, 1000, 100)
+	e.evaluate(now)
+	e.exec("UPDATE agents SET last_seen_at = $2 WHERE id = $1", live, silent)
+	e.evaluate(now) // opens the host's offline alert
+	if open := e.openAlerts(alerts.KindDiskUsage); len(open) != 1 {
+		t.Fatalf("%+v", open)
+	}
+	// Fresh numbers decide again.
+	e.exec("UPDATE agents SET last_seen_at = $2 WHERE id = $1", live, now)
+	e.setDisk(live, 1000, 500)
+	e.evaluate(now) // also closes the host's offline alert
+	if open := e.openAlerts(alerts.KindDiskUsage); len(open) != 0 {
+		t.Fatalf("disk alert still open: %+v", open)
 	}
 }

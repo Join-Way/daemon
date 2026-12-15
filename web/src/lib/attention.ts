@@ -24,8 +24,6 @@ export type AttentionItem = {
   agentIds: string[];
 };
 
-export const DISK_CRITICAL_PCT = 90;
-export const DISK_WARNING_PCT = 80;
 export const MEMORY_WARNING_PCT = 90;
 /** Host names spelled out in one sentence before "and N more". */
 const NAMED_HOSTS = 5;
@@ -160,18 +158,23 @@ function reboot(agent: AgentSummary, alert: AlertOut | undefined, now: number): 
   };
 }
 
-/** Disk and memory of a host that is reporting; old numbers prove nothing. */
-function usage(agent: AgentSummary): AttentionItem[] {
+/**
+ * Disk and memory of a host that is reporting; old numbers prove nothing.
+ * Disk is shown while the server holds an open disk_usage alert: the server
+ * owns the thresholds (DAEMON_DISK_WARN_PCT, DAEMON_DISK_CRIT_PCT) and the
+ * hysteresis, so the dashboard cannot disagree with Telegram.
+ */
+function usage(agent: AgentSummary, diskAlert: AlertOut | undefined, now: number): AttentionItem[] {
   const m = agent.last_metrics;
   if (!m || agent.status !== "online") return [];
   const items: AttentionItem[] = [];
   const disk = usedPercent(m.disk_total_bytes, m.disk_free_bytes);
-  if (disk !== null && disk >= DISK_WARNING_PCT) {
+  if (disk !== null && diskAlert) {
     items.push({
       key: `disk:${agent.id}`,
-      severity: disk >= DISK_CRITICAL_PCT ? "critical" : "warning",
+      severity: diskAlert.severity,
       title: `${agent.hostname} disk at ${Math.round(disk)}%`,
-      age: null,
+      age: age(diskAlert?.opened_at, now),
       text: "A full disk stops databases and logging. Free space or grow the volume.",
       commands: ["df -h"],
       link: server(agent),
@@ -239,7 +242,7 @@ export function attentionItems(
     if (agent.reboot_required) {
       items.push(reboot(agent, open("reboot_required", agent.hostname), now));
     }
-    items.push(...usage(agent));
+    items.push(...usage(agent, open("disk_usage", agent.hostname), now));
   }
   const silent = offline(
     agents.filter((a) => a.status === "offline"),

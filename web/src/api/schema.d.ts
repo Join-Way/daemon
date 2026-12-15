@@ -630,7 +630,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required";
+            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required" | "disk_usage";
             /** @enum {string} */
             severity: "warning" | "critical";
             subject: string;

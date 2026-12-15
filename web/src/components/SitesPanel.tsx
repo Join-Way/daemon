@@ -114,7 +114,10 @@ export function SitesPanel({
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteCheck(token, id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["checks"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["checks"] });
+      void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+    },
   });
 
   return (
