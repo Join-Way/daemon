@@ -80,27 +80,25 @@ func (q *Queries) DeleteAlertsByKey(ctx context.Context, keys []string) error {
 }
 
 const listAgentDiskUsage = `-- name: ListAgentDiskUsage :many
-SELECT id, hostname,
+SELECT id, hostname, last_seen_at,
        (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,
        (last_metrics->>'disk_free_bytes')::bigint AS disk_free_bytes
 FROM agents
-WHERE last_metrics IS NOT NULL
-  AND (last_metrics ? 'disk_total_bytes')
-  AND (last_metrics ? 'disk_free_bytes')
-  AND (last_metrics->>'disk_total_bytes') ~ '^[0-9]+$'
-  AND (last_metrics->>'disk_free_bytes') ~ '^-?[0-9]+$'
-  AND (last_metrics->>'disk_total_bytes')::bigint > 0
+WHERE last_metrics ? 'disk_total_bytes' AND last_metrics ? 'disk_free_bytes'
 ORDER BY id
 `
 
 type ListAgentDiskUsageRow struct {
 	ID             uuid.UUID
 	Hostname       string
+	LastSeenAt     *time.Time
 	DiskTotalBytes int64
 	DiskFreeBytes  int64
 }
 
-// Latest reported disk totals of every agent that has sent valid disk metrics.
+// Latest reported disk totals of every agent whose metrics carry both disk
+// fields. The server writes last_metrics from a typed struct, so the values
+// are always integers; total = 0 is filtered by the caller.
 func (q *Queries) ListAgentDiskUsage(ctx context.Context) ([]ListAgentDiskUsageRow, error) {
 	rows, err := q.db.Query(ctx, listAgentDiskUsage)
 	if err != nil {
@@ -113,6 +111,7 @@ func (q *Queries) ListAgentDiskUsage(ctx context.Context) ([]ListAgentDiskUsageR
 		if err := rows.Scan(
 			&i.ID,
 			&i.Hostname,
+			&i.LastSeenAt,
 			&i.DiskTotalBytes,
 			&i.DiskFreeBytes,
 		); err != nil {

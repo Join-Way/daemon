@@ -74,15 +74,12 @@ WHERE reboot_required AND reboot_required_since < $1
 ORDER BY id;
 
 -- name: ListAgentDiskUsage :many
--- Latest reported disk totals of every agent that has sent valid disk metrics.
-SELECT id, hostname,
+-- Latest reported disk totals of every agent whose metrics carry both disk
+-- fields. The server writes last_metrics from a typed struct, so the values
+-- are always integers; total = 0 is filtered by the caller.
+SELECT id, hostname, last_seen_at,
        (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,
        (last_metrics->>'disk_free_bytes')::bigint AS disk_free_bytes
 FROM agents
-WHERE last_metrics IS NOT NULL
-  AND (last_metrics ? 'disk_total_bytes')
-  AND (last_metrics ? 'disk_free_bytes')
-  AND (last_metrics->>'disk_total_bytes') ~ '^[0-9]+$'
-  AND (last_metrics->>'disk_free_bytes') ~ '^-?[0-9]+$'
-  AND (last_metrics->>'disk_total_bytes')::bigint > 0
+WHERE last_metrics ? 'disk_total_bytes' AND last_metrics ? 'disk_free_bytes'
 ORDER BY id;

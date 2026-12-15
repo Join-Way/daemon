@@ -153,29 +153,11 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 		})
 	}
 
-	if th.DiskWarnPct > 0 {
-		disks, err := q.ListAgentDiskUsage(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range disks {
-			pct := diskUsedPct(d.DiskTotalBytes, d.DiskFreeBytes)
-			if pct < th.DiskWarnPct {
-				continue
-			}
-			sev := SeverityWarning
-			if th.DiskCritPct > 0 && pct >= th.DiskCritPct {
-				sev = SeverityCritical
-			}
-			problems = append(problems, Problem{
-				Key:      KindDiskUsage + ":" + d.ID.String(),
-				Kind:     KindDiskUsage,
-				Severity: sev,
-				Subject:  d.Hostname,
-				Details:  map[string]any{"used_pct": pct, "disk_total_bytes": d.DiskTotalBytes},
-			})
-		}
+	diskProblems, err := diskProblems(ctx, q, th, now)
+	if err != nil {
+		return nil, err
 	}
+	problems = append(problems, diskProblems...)
 
 	checks, err := q.ListAllChecks(ctx)
 	if err != nil {
@@ -321,6 +303,76 @@ func jsonEqual(a, b []byte) bool {
 	ax, _ := json.Marshal(x)
 	by, _ := json.Marshal(y)
 	return bytes.Equal(ax, by)
+}
+
+// diskClearMarginPct is how far below the warning threshold usage must fall
+// before an open disk alert closes. Without it a disk hovering around the
+// threshold (logs growing, nightly logrotate) opens and closes an alert, with
+// a Telegram message each time.
+const diskClearMarginPct = 5
+
+// diskClearPct is the usage below which an open disk alert resolves.
+func diskClearPct(warn int) int { return max(1, warn-diskClearMarginPct) }
+
+// diskProblems lists hosts whose disk is too full. Only hosts that are
+// reporting are judged: the numbers of a silent host prove nothing, and the
+// offline alert already covers it. An alert that is open when its host goes
+// silent stays as it is until fresh numbers decide, so a host that drops off
+// does not produce a false "resolved".
+func diskProblems(ctx context.Context, q *db.Queries, th Thresholds, now time.Time) ([]Problem, error) {
+	disks, err := q.ListAgentDiskUsage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open, err := q.ListOpenAlerts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	wasOpen := make(map[string]db.Alert)
+	for _, a := range open {
+		if a.Kind == KindDiskUsage {
+			wasOpen[a.Key] = a
+		}
+	}
+	cutoff := now.Add(-th.OfflineAfter)
+	var problems []Problem
+	for _, d := range disks {
+		key := KindDiskUsage + ":" + d.ID.String()
+		prev, isOpen := wasOpen[key]
+		if d.LastSeenAt == nil || d.LastSeenAt.Before(cutoff) {
+			if isOpen {
+				problems = append(problems, holdDiskProblem(prev))
+			}
+			continue
+		}
+		pct := diskUsedPct(d.DiskTotalBytes, d.DiskFreeBytes)
+		if d.DiskTotalBytes <= 0 {
+			continue
+		}
+		stillOpen := isOpen && pct >= diskClearPct(th.DiskWarnPct)
+		if pct < th.DiskWarnPct && !stillOpen {
+			continue
+		}
+		sev := SeverityWarning
+		if th.DiskCritPct > 0 && pct >= th.DiskCritPct {
+			sev = SeverityCritical
+		}
+		problems = append(problems, Problem{
+			Key:      key,
+			Kind:     KindDiskUsage,
+			Severity: sev,
+			Subject:  d.Hostname,
+			Details:  map[string]any{"used_pct": pct, "disk_total_bytes": d.DiskTotalBytes},
+		})
+	}
+	return problems, nil
+}
+
+// holdDiskProblem repeats an open alert unchanged.
+func holdDiskProblem(a db.Alert) Problem {
+	var details map[string]any
+	_ = json.Unmarshal(a.Details, &details) // unreadable details are rewritten on the next fresh reading
+	return Problem{Key: a.Key, Kind: a.Kind, Severity: a.Severity, Subject: a.Subject, Details: details}
 }
 
 func diskUsedPct(total, free int64) int {
