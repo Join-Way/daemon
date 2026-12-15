@@ -4,7 +4,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: help generate web web-clean build build-agent build-server test lint e2e
+.PHONY: help generate web web-clean build build-agent build-server test test-web lint e2e
 
 help:
 	@echo "generate      regenerate protocol, server API, sqlc and web types from their sources"
@@ -12,6 +12,7 @@ help:
 	@echo "web-clean     drop the copied SPA, keeping the committed placeholder"
 	@echo "build         web + static daemon-server and daemon-agent in bin/"
 	@echo "test          go test for every module (DB tests need TEST_DATABASE_URL)"
+	@echo "test-web      web unit tests (needs Node)"
 	@echo "lint          gofmt, go vet, golangci-lint, biome"
 	@echo "e2e           scripts/e2e.sh (needs DAEMON_DATABASE_URL)"
 
@@ -43,6 +44,9 @@ test:
 	cd protocol && go test ./...
 	cd agent && go test ./...
 	cd server && go test ./...
+
+# Web unit tests need Node, so they stay out of `make test`.
+test-web:
 	cd web && npm test
 
 lint:

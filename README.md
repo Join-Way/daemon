@@ -46,6 +46,7 @@ docker run -d --name daemon-pg -e POSTGRES_USER=daemon -e POSTGRES_PASSWORD=daem
 export TEST_DATABASE_URL=postgresql://daemon:daemon@localhost:5432/daemon_test
 
 make test        # agent, protocol, server (DB tests skip without TEST_DATABASE_URL)
+make test-web    # web unit tests (needs Node)
 make lint
 make generate    # after editing api/openapi.yaml or server/internal/db/queries/*.sql
 make build       # web + static binaries in bin/
