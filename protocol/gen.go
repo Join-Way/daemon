@@ -646,6 +646,9 @@ type Invalid = Error
 // NotFound defines model for NotFound.
 type NotFound = Error
 
+// TooManyAttempts defines model for TooManyAttempts.
+type TooManyAttempts = Error
+
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
 

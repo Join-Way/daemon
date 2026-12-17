@@ -215,8 +215,13 @@ The dashboard is public as soon as Caddy serves it, and one token opens it.
   `DAEMON_BIND`) so that Caddy is the only way in.
 - **A long random token.** `DAEMON_ADMIN_TOKEN` from `openssl rand -hex 32`,
   different from the enrollment token. To rotate it, change `deploy/.env` and
-  run `docker compose … up -d`. There is no login rate limit yet, so do not
-  pick a memorable one.
+  run `docker compose … up -d`. After 10 wrong tokens an address gets one
+  attempt per 30 seconds; that slows guessing down but does not make a
+  memorable token safe.
+- **The proxy must send `X-Forwarded-For`.** Caddy does it by default; in
+  nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+  Without it everyone shares one limit, and a stranger's wrong tokens can lock
+  you out.
 - **Hide the API docs** if you do not use them: `DAEMON_API_DOCS=false`.
 - **Restrict who can reach it,** with one of the two options below.
 
@@ -263,6 +268,22 @@ Cloudflare (orange cloud) with SSL/TLS mode **Full (strict)**.
 3. In the server's firewall, accept ports 80 and 443 only from
    [Cloudflare's address ranges](https://www.cloudflare.com/ips/). Otherwise
    anyone who finds the host's IP address goes around Access.
+4. Tell Caddy the visitor's real address. Behind Cloudflare, Caddy sees only
+   Cloudflare's edge address, so without this every visitor shares one limit
+   on wrong tokens and a stranger can lock the admin out:
+
+   ```
+   monitor.example.com {
+       reverse_proxy 127.0.0.1:8080 {
+           header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+       }
+   }
+   ```
+
+   This replaces any `X-Forwarded-For` the visitor sent with exactly one
+   entry, Cloudflare's `CF-Connecting-IP`. It is safe only together with
+   step 3: if anyone but Cloudflare can reach ports 80 and 443, they can send
+   a forged `CF-Connecting-IP` and pick the address they are limited as.
 
 Access is a second lock: you still sign in with `DAEMON_ADMIN_TOKEN`.
 

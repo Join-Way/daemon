@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -37,7 +41,8 @@ const (
 //
 //  1. find the operation; unknown paths get a JSON 404 or 405;
 //  2. authenticate as the operation's `security` requires, before reading
-//     the body (operations without `security` are public);
+//     the body (operations without `security` are public); too many wrong
+//     admin tokens from one address get a 429;
 //  3. cap the body size;
 //  4. validate parameters and body against the spec (422 on mismatch).
 //
@@ -47,10 +52,11 @@ type gate struct {
 	router     routers.Router
 	queries    *db.Queries
 	adminToken string
+	adminLimit *auth.Limiter
 	log        *slog.Logger
 }
 
-func newGate(spec []byte, q *db.Queries, adminToken string, log *slog.Logger) (*gate, error) {
+func newGate(spec []byte, q *db.Queries, adminToken string, adminLimit *auth.Limiter, log *slog.Logger) (*gate, error) {
 	doc, err := LoadSpec(spec)
 	if err != nil {
 		return nil, err
@@ -59,7 +65,7 @@ func newGate(spec []byte, q *db.Queries, adminToken string, log *slog.Logger) (*
 	if err != nil {
 		return nil, err
 	}
-	return &gate{router: router, queries: q, adminToken: adminToken, log: log}, nil
+	return &gate{router: router, queries: q, adminToken: adminToken, adminLimit: adminLimit, log: log}, nil
 }
 
 // LoadSpec parses and validates the embedded OpenAPI document.
@@ -112,10 +118,26 @@ func (g *gate) wrap(next http.Handler) http.Handler {
 			writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		ctx := r.Context()
+		clientIP := auth.ClientIP(r)
+		ctx := withClientIP(r.Context(), clientIP)
 		switch scheme {
 		case schemeAdmin:
-			if !auth.Equal(auth.BearerToken(r), g.adminToken) {
+			token := auth.BearerToken(r)
+			if token == "" { // not a guess, so it does not count as one
+				unauthorized(w, "admin token required")
+				return
+			}
+			result, wait := g.adminLimit.Try(clientIP, token, g.adminToken)
+			switch result {
+			case auth.Accepted:
+			case auth.Limited:
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(wait)))
+				writeError(w, http.StatusTooManyRequests, tooManyAttempts)
+				return
+			default:
+				if result == auth.LimitReached {
+					g.log.Warn("too many wrong admin tokens, limiting this address", "client_ip", clientIP)
+				}
 				unauthorized(w, "admin token required")
 				return
 			}
@@ -204,7 +226,10 @@ func validationMessage(err error) string {
 
 type ctxKey int
 
-const agentKey ctxKey = 1
+const (
+	agentKey    ctxKey = 1
+	clientIPKey ctxKey = 2
+)
 
 func withAgent(ctx context.Context, id uuid.UUID) context.Context {
 	return context.WithValue(ctx, agentKey, id)
@@ -215,6 +240,24 @@ func withAgent(ctx context.Context, id uuid.UUID) context.Context {
 func agentFrom(ctx context.Context) (uuid.UUID, bool) {
 	id, ok := ctx.Value(agentKey).(uuid.UUID)
 	return id, ok && id != uuid.Nil
+}
+
+func withClientIP(ctx context.Context, ip netip.Addr) context.Context {
+	return context.WithValue(ctx, clientIPKey, ip)
+}
+
+// clientIPFrom returns the address of the client. Without one it returns the
+// zero Addr, for which all callers share one limit.
+func clientIPFrom(ctx context.Context) netip.Addr {
+	ip, _ := ctx.Value(clientIPKey).(netip.Addr)
+	return ip
+}
+
+const tooManyAttempts = "too many wrong tokens from this address; wait and try again"
+
+// retryAfterSeconds rounds up, so a client that obeys it is never early.
+func retryAfterSeconds(wait time.Duration) int {
+	return max(int(math.Ceil(wait.Seconds())), 1)
 }
 
 func unauthorized(w http.ResponseWriter, detail string) {
