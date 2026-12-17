@@ -33,6 +33,8 @@ type Server struct {
 	Config config.Config
 	Log    *slog.Logger
 	Now    func() time.Time
+
+	enrollLimit *auth.Limiter // set by NewHandler
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -75,7 +77,20 @@ func (s *Server) Healthz(ctx context.Context, _ HealthzRequestObject) (HealthzRe
 
 // RegisterAgent enrolls a host and returns its token, once.
 func (s *Server) RegisterAgent(ctx context.Context, req RegisterAgentRequestObject) (RegisterAgentResponseObject, error) {
-	if !auth.Equal(req.Body.EnrollToken, s.Config.EnrollToken) {
+	clientIP := clientIPFrom(ctx)
+	result, wait := s.enrollLimit.Try(clientIP, req.Body.EnrollToken, s.Config.EnrollToken)
+	switch result {
+	case auth.Accepted:
+	case auth.Limited:
+		retryAfter := retryAfterSeconds(wait)
+		return RegisterAgent429JSONResponse{TooManyAttemptsJSONResponse{
+			Body:    protocol.Error{Detail: tooManyAttempts},
+			Headers: TooManyAttemptsResponseHeaders{RetryAfter: &retryAfter},
+		}}, nil
+	default:
+		if result == auth.LimitReached {
+			s.Log.Warn("too many wrong enrollment tokens, limiting this address", "client_ip", clientIP)
+		}
 		return RegisterAgent401JSONResponse{unauthorizedBody("invalid enrollment token")}, nil
 	}
 	token, err := auth.NewAgentToken()

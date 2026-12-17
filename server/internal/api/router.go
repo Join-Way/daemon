@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/join-way/daemon/server/internal/auth"
 )
 
 // NewHandler returns the whole HTTP surface of daemon-server:
@@ -13,7 +15,8 @@ import (
 //	/openapi.yaml        the embedded contract, as-is
 //	everything else      the web UI (and /docs when enabled), from web
 func NewHandler(s *Server, web http.Handler) (http.Handler, error) {
-	g, err := newGate(Spec, s.q(), s.Config.AdminToken, s.Log)
+	s.enrollLimit = auth.NewLimiter(s.now)
+	g, err := newGate(Spec, s.q(), s.Config.AdminToken, auth.NewLimiter(s.now), s.Log)
 	if err != nil {
 		return nil, err
 	}
