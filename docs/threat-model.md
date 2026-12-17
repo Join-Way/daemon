@@ -33,12 +33,12 @@ unit. It has no capabilities. Its only writable path is
 | Metrics (`/proc`, `statfs`), OS info | nothing | — | on |
 | Package inventory (`dpkg-query`, `rpm -qa`, `apk`) | nothing | — | on |
 | Pending updates (`apt-get -s`, `dnf -C check-update`, `apk list --upgradable`), reboot status | nothing: reads the package manager's local metadata, never refreshes it (ADR-0005) | — | on |
-| Listening ports (`/proc/net/tcp*`) | nothing | — | on (Дежурный) |
+| Listening ports (`/proc/net/tcp*`) | nothing | — | not built yet (Дежурный) |
 | Port → owning process for other users' processes | `CAP_SYS_PTRACE` or root | not granted; ports are reported without owners | off |
-| Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | on (Дежурный) |
-| System cron (`/etc/crontab`, `/etc/cron.d`, systemd timers) | nothing | — | on (Дежурный) |
+| Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | not built yet (Дежурный) |
+| System cron (`/etc/crontab`, `/etc/cron.d`, systemd timers) | nothing | — | not built yet (Дежурный) |
 | Per-user crontabs | root | not granted; journald cron entries are used instead | off |
-| System binary integrity (`/usr/bin`, `/usr/sbin`) | nothing (world-readable) | — | Дежурный |
+| System binary integrity (`/usr/bin`, `/usr/sbin`) | nothing (world-readable) | — | not built yet (Дежурный) |
 | SSH logins, brute force, sudo use | read auth logs | journald via `systemd-journal`; Debian/Ubuntu text log via `adm` | future `watch` install profile only (not offered yet) |
 | Docker / container images | Docker socket (root-equivalent) | never granted to the agent; privileged helper only | off |
 | Backups (RestoreRunner) | read app data, run dumps | privileged helper, signed tasks only | off |
@@ -89,10 +89,25 @@ On every heartbeat:
 - uptime, load average, CPU count, memory and disk totals and free space;
 - capabilities (which data sources are readable).
 
-Hourly: the package list (name, version, architecture).
+On the first heartbeat, then hourly and right after the host's package state
+changes:
+
+- the package list (name, version, architecture);
+- pending updates: package manager, installed and candidate version,
+  repository, security flag, age of the package lists, and the error text if
+  they could not be read;
+- whether a reboot is due, and which packages or components need it.
 
 The agent never sends file contents, environment variables, process command
 lines or raw log lines.
+
+## What leaves the control plane
+
+- **Telegram**, if configured: alert messages with the host or site name, the
+  site URL, error texts, package names, disk usage and times. Anyone in that
+  chat, and Telegram itself, can read them.
+- **Site checks:** requests to the sites the admin added. For domain expiry
+  the domain name goes to IANA, the registry's RDAP server or a WHOIS server.
 
 ## The control plane's surface
 
@@ -129,7 +144,7 @@ constant-time compare; only the hash is stored.
 
 ## Known gaps (MVP)
 
-These are deliberate shortcuts in Milestone 1. Each one has a planned fix.
+These are deliberate shortcuts of the first version.
 
 - **One shared enrollment token** (`DAEMON_ENROLL_TOKEN`). Anyone who has it
   can register agents. The plan is per-project, expiring, single-use tokens.
@@ -147,7 +162,7 @@ These are deliberate shortcuts in Milestone 1. Each one has a planned fix.
   every delivery error is stored and logged with the token redacted.
 - **An agent token never expires.** Re-enrolling (removing `state.json` and
   running `daemon-agent -once` with an enrollment token) creates a new
-  identity, and the old row has to be removed by hand for now.
+  identity. The old one stays until the admin removes it in the dashboard.
 - **Losing every operator key** means re-pinning by hand on every host
   (`sudo daemon-agent pin-key …`). This is the intended price of "a
   compromised platform cannot add keys".

@@ -3,13 +3,28 @@
 > Working name. Monitoring, security watch and self-verifying backups for
 > agencies that run many client projects on their own servers.
 
-**Status: early development (Milestone 1).** Not ready for production use.
+**Status: early development.** The first module, Hangar, works end to end; the
+other two are not started. It has not run on a real server yet, so do not rely
+on it in production. See the [roadmap](AGENTS.md#roadmap).
 
 ## Modules
 
-1. **Hangar**: one dashboard for every client server, covering health, uptime, SSL and domain expiry, and vulnerable packages.
-2. **Дежурный (on-call)**: read-only security watch with CVE matching (OSV, CISA KEV) and login/baseline anomaly alerts.
-3. **RestoreRunner**: restic backups with automatic restore verification.
+1. **Hangar** (built): one dashboard for every client server, covering health, uptime, SSL and domain expiry, and pending package updates.
+2. **Дежурный (on-call)** (planned): read-only security watch with CVE matching (OSV, CISA KEV) and login/baseline anomaly alerts.
+3. **RestoreRunner** (planned): restic backups with automatic restore verification.
+
+What Hangar does today:
+
+- **Servers:** online/offline, load, memory and disk with charts over time,
+  the package list and its changes, pending updates (security and major ones
+  marked) and whether a reboot is due.
+- **Sites:** uptime, TLS certificate expiry and domain expiry, checked by URL
+  without an agent.
+- **Alerts:** offline server, site down, expiring certificate or domain,
+  security updates or a reboot left pending, disk almost full. They go to
+  Telegram in English or Russian and stay in the dashboard's history.
+
+To install it, see [deploy/README.md](deploy/README.md).
 
 ## How it works
 
@@ -82,6 +97,25 @@ conventional title. Checks may not start by themselves on the release pull
 request; close and reopen it to run them.
 
 Repository setting needed once: **Settings → Actions → General → Allow GitHub
-Actions to create and approve pull requests**.
+Actions to create and approve pull requests**. Without it the `release-please`
+workflow fails with "GitHub Actions is not permitted to create or approve pull
+requests".
+
+Do not open the release pull request by hand from the
+`release-please--branches--main` branch. Without the label and description that
+release-please adds, merging it raises the version but creates no tag and no
+release. If that has happened, for example with version `X.Y.Z`:
+
+1. Tag the merge commit of that pull request and push the tag. The `release`
+   workflow starts on it and makes a draft release:
+
+   ```sh
+   git tag -a vX.Y.Z <merge commit> -m vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+2. The notes of this draft are empty: paste the version's section from
+   `CHANGELOG.md`. Check the files and press **Publish**.
+3. Re-run the latest `release-please` workflow run. The next release pull
+   request then lists only the changes made after `vX.Y.Z`.
 
 Contributor and agent guidelines are in [AGENTS.md](AGENTS.md).

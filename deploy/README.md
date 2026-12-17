@@ -47,14 +47,24 @@ cosign verify ghcr.io/join-way/daemon-server:0.1.0 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The server applies database migrations on every start
-(`DAEMON_AUTO_MIGRATE=false` to turn that off and run
-`docker compose run --rm server migrate up` yourself) and serves the web UI at
+The server applies database migrations on every start and serves the web UI at
 `/`, the API spec at `/openapi.yaml` and interactive API docs at `/docs`
 (`DAEMON_API_DOCS=false` hides them).
 
 Without Docker, run the `daemon-server` release binary with the same
 `DAEMON_*` variables and `DAEMON_DATABASE_URL` pointing at your PostgreSQL.
+
+The compose file passes on only the variables listed in `deploy/.env.example`.
+To change one of these, add it to the `environment` of the `server` service:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DAEMON_AUTO_MIGRATE` | `true` | `false` stops migrations on start; run `docker compose -f deploy/docker-compose.yml run --rm server migrate up` yourself |
+| `DAEMON_RETENTION_RAW_DAYS` | 7 | raw metrics, one row per heartbeat |
+| `DAEMON_RETENTION_5M_DAYS` | 90 | 5-minute averages |
+| `DAEMON_RETENTION_1H_DAYS` | 730 | 1-hour averages |
+| `DAEMON_RETENTION_CHECK_RESULTS_DAYS` | 30 | results of site checks |
+| `DAEMON_RETENTION_INVENTORY_DAYS` | 365 | package change history |
 
 ### HTTPS with Caddy
 
@@ -111,7 +121,7 @@ Install profiles (`--profile`):
 
 | Profile | Adds | Use it for |
 |---|---|---|
-| `hangar` (default, the only one for now) | nothing | metrics, packages, liveness |
+| `hangar` (default, the only one for now) | nothing | metrics, packages, pending updates, liveness |
 
 A `watch` profile (log-reading groups for login monitoring) arrives with the
 Дежурный module; the installer refuses it until then.

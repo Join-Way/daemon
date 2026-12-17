@@ -78,18 +78,25 @@ protocol/         Go module github.com/join-way/daemon/protocol  (Apache-2.0)
                   later: signed task envelope, canonical encoding, ed25519 verify
 agent/            Go module github.com/join-way/daemon/agent     (Apache-2.0)
   cmd/daemon-agent/
-  internal/collect/   host facts, metrics, package inventory (read-only)
+  internal/collect/   host facts, metrics, packages, pending updates, reboot status (read-only)
   internal/client/    HTTP client for the server API (uses protocol types)
   internal/state/     agent identity file (0600, atomic writes)
   internal/keys/      read-only loader for the root-owned operator keys file
+  internal/agent/     enroll + heartbeat loop, refusal of unsigned mutating tasks
+  internal/atomicfile/  atomic file writes shared by state and keys
 server/           Go module github.com/join-way/daemon/server    (AGPL-3.0)
   cmd/daemon-server/  main: serve, migrate
   internal/api/       handlers implementing the generated strict-server interface
   internal/api/gen.go generated server interface (committed)
-  internal/auth/      token hashing, constant-time compare, middleware
+  internal/alerts/    alert evaluation, message texts (en/ru), Telegram delivery
+  internal/auth/      token hashing, constant-time compare
+  internal/checks/    site probes, TLS and domain expiry (RDAP/WHOIS)
+  internal/config/    DAEMON_* env parsing, fail fast
   internal/db/        sqlc config, queries/*.sql, generated code
   internal/db/migrations/  goose SQL migrations (embedded)
+  internal/inventory/ package list diffs for inventory_events
   internal/jobs/      River workers (rollups, retention, checks, alerts)
+  internal/updates/   "major update" heuristic (ADR-0005)
   internal/webui/     go:embed of the built SPA (dist/ copied in at build time)
 web/              React SPA                                      (AGPL-3.0)
   src/api/schema.d.ts   generated, never edit by hand
@@ -98,31 +105,47 @@ docs/adr/         architecture decision records
 .github/workflows/
 ```
 
-## API v1 (first milestone)
+## API v1
 
-All under `/api/v1`.
+`api/openapi.yaml` is the source of truth; this table is an overview. Paths are under `/api/v1`, except `/healthz`, `/openapi.yaml` and `/docs`.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/agents/register` | enrollment token in body | Returns `agent_id` + `agent_token` (shown once). |
-| POST | `/agents/heartbeat` | `Bearer <agent_token>` | Host info + metrics. Package list on the first heartbeat, then every `inventory-interval` (default 1h). Returns 204. |
+| POST | `/agents/heartbeat` | `Bearer <agent_token>` | Host info + metrics. Package list, pending updates and reboot status on the first heartbeat, then every `inventory-interval` (default 1h) and right after the host's package state changes. Returns 204. |
 | GET | `/agents/tasks` | `Bearer <agent_token>` | Returns `{"tasks": []}` for now. The contract exists now so the agent loop never changes. |
-| GET | `/agents` | `Bearer <admin_token>` | Dashboard list: online/offline, latest metrics, package count. |
+| GET | `/agents` | `Bearer <admin_token>` | Dashboard list: online/offline, latest metrics, package count, pending updates, reboot status. |
+| GET | `/agents/sparklines` | `Bearer <admin_token>` | Short metric history of every agent (`range=24h` or `7d`). |
+| GET, DELETE | `/agents/{agent_id}` | `Bearer <admin_token>` | One server's details with its pending updates; DELETE forgets the agent. |
+| GET | `/agents/{agent_id}/packages` | `Bearer <admin_token>` | Latest package list. |
+| GET | `/agents/{agent_id}/inventory-events` | `Bearer <admin_token>` | Package changes. |
+| GET | `/agents/{agent_id}/metrics` | `Bearer <admin_token>` | Chart data; the server picks the tier. |
+| GET, POST | `/checks` | `Bearer <admin_token>` | List site checks; add one. |
+| DELETE | `/checks/{check_id}` | `Bearer <admin_token>` | Remove a site check. |
+| GET | `/alerts` | `Bearer <admin_token>` | Open alerts, or the history with `open_only=false` (newest 200). |
 | GET | `/healthz` | none | |
 | GET | `/openapi.yaml` | none | The embedded spec, served as-is (`go:embed` of `api/openapi.yaml`). |
-| GET | `/docs` | none | Interactive API docs (Swagger UI or Scalar), static assets embedded in the binary, no CDN. Can be disabled with `DAEMON_API_DOCS=false`. |
+| GET | `/docs` | none | Interactive API docs (Swagger UI), static assets embedded in the binary, no CDN. Can be disabled with `DAEMON_API_DOCS=false`. |
 
 Auth rules:
 - Agent tokens are random, prefixed `dmn_agt_`. Store **only the sha256 hash**. Compare secrets with `crypto/subtle.ConstantTimeCompare`.
 - Enrollment token (`DAEMON_ENROLL_TOKEN`) and admin token (`DAEMON_ADMIN_TOKEN`) are env vars, min 16 chars. They are an MVP stand-in for per-project enrollment tokens and real user auth.
 - If the agent gets a 401 on heartbeat, it **stops and asks for re-enrollment**. It never silently re-enrolls.
-- Config uses the `DAEMON_` env prefix: `DATABASE_URL`, `ENROLL_TOKEN`, `ADMIN_TOKEN`, `LISTEN_ADDR` (default `:8080`), `OFFLINE_AFTER_SECONDS` (default 90), `AUTO_MIGRATE` (default true).
+- Config uses the `DAEMON_` env prefix: `DATABASE_URL`, `ENROLL_TOKEN`, `ADMIN_TOKEN`, `LISTEN_ADDR` (default `:8080`), `OFFLINE_AFTER_SECONDS` (default 90), `AUTO_MIGRATE` (default true), `API_DOCS` (default true). Also:
+  - Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_LANGUAGE` (`en` or `ru`, default `en`);
+  - alert thresholds: `CHECK_FAILURES_TO_DOWN` (2), `CERT_WARN_DAYS` (14), `DOMAIN_WARN_DAYS` (30), `SECURITY_UPDATE_WARN_DAYS` (3), `REBOOT_WARN_DAYS` (7), `DISK_WARN_PCT` (80), `DISK_CRIT_PCT` (90);
+  - retention: see "Metrics retention", plus `RETENTION_CHECK_RESULTS_DAYS` (30) and `RETENTION_INVENTORY_DAYS` (365).
+  - A new variable must also be added to `deploy/docker-compose.yml`, or compose users cannot set it.
 
-Data model (start):
+Data model (the migrations in `server/internal/db/migrations/` are the source of truth):
 - `agents`: id uuid, hostname, os, kernel, arch, agent_version, token_hash unique, created_at, last_seen_at, packages JSONB (latest inventory), packages_updated_at.
-- `agents` also gets `last_metrics` (JSON or columns) so the dashboard and liveness never scan `heartbeats`.
+- `agents` also has `last_metrics` (JSONB), `capabilities` and the package-manager and reboot status columns, so the dashboard and liveness never scan `heartbeats`.
 - `heartbeats`: agent_id FK cascade, received_at, uptime_seconds, load1, cpu_count, mem_total/available_bytes, disk_total/free_bytes. Primary key `(agent_id, received_at)`, which is ready for daily range partitioning. Raw rows are kept 7 days (see "Metrics retention").
-- `metrics_5m`, `metrics_1h`: rollups with PK `(agent_id, bucket)`. Added in Milestone 2, together with the rollup and retention jobs.
+- `metrics_5m`, `metrics_1h`: rollups with PK `(agent_id, bucket)` (ADR-0004).
+- `package_updates`: pending updates, PK `(agent_id, name, arch)`; `first_seen_at` survives new reports (ADR-0005).
+- `inventory_events`: packages added, removed or changed.
+- `checks`, `check_results`: site checks and their history.
+- `alerts` (at most one open alert per key) and `notifications` (Telegram outbox), see ADR-0002.
 
 ## Operator key pinning
 
@@ -174,7 +197,7 @@ Rules:
 - **Rollups are idempotent.** A periodic River job does `INSERT … SELECT … GROUP BY agent_id, time_bucket ON CONFLICT (agent_id, bucket) DO UPDATE`. It only processes *closed* buckets (older than bucket size + grace) and can be re-run safely. The rollup tables have a primary key on `(agent_id, bucket)`.
 - **Gaps are data.** A bucket with `sample_count` far below expected means the agent was down. Charts must show the gap, not interpolate across it.
 - **Retention is enforced by dropping data cheaply:**
-  - **Until partitioning (M1–M2):** a nightly job deletes in batches (`DELETE … WHERE ctid IN (SELECT … LIMIT 10000)` in a loop). Never one giant `DELETE`.
+  - **Until partitioning (M1–M2):** an hourly job deletes in batches (`DELETE … WHERE ctid IN (SELECT … LIMIT 10000)` in a loop). Never one giant `DELETE`.
   - **Partitioning (when raw > ~10M rows or deletes become noticeable):** native range partitioning of `heartbeats` by day. Retention becomes `DROP`/`DETACH` of old partitions; a job creates partitions a few days ahead. Same for `metrics_5m` (monthly). Plan the PK now: on a partitioned table it must include the partition key, so use `(agent_id, received_at)` or `(id, received_at)`, not `id` alone.
   - TimescaleDB stays optional. With it, `time_bucket`, continuous aggregates and retention policies replace these jobs one-to-one. The tiers in the table above do not change, so self-hosters without the extension get the same behavior.
 - **Query routing:** the chart API picks the tier by range: ≤ 24 h → raw, ≤ 30 d → 5 min, otherwise → 1 h. The client never chooses a table.
@@ -270,11 +293,17 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 ## Roadmap
 
+**Status on 2026-12-17:** the code of Milestones 1 and 2 is finished, and we are in "After M2". daemon has **not been deployed anywhere yet**, so the two steps that need a real server are open: M1 step 6 and "Connect all Join Way projects" in M2. Dogfooding is planned for later. Until then, treat behavior on real hosts as unproven.
+
+Built beyond the M1–M2 plan: pending package updates and reboot status (ADR-0005), a page per server, the "what needs attention" list, disk usage alerts, alert history, light and dark themes.
+
+Known gaps: partitioning of `heartbeats` (not needed at this volume), login rate limiting, a real team handle in `.github/CODEOWNERS`, and the rest of "Before going public".
+
 > **Current focus: Hangar only (Milestones 1–2 and polishing them).** Дежурный and RestoreRunner have **no dates** and are not being worked on. Do not implement their features (CVE matching, log reading, task execution, the privileged helper, backups) unless a task explicitly asks for it.
 >
 > The only things from later modules that are done now are **cheap decisions that would be expensive to change later**: the root-owned operator keys file and the install-time pinning, the `heartbeats` primary key, the `capabilities` field, the `/agents/tasks` endpoint returning an empty list, and the ADR text. These are contract and schema choices, not features. Their sections in this file describe the *future* design so that Hangar code does not block it.
 
-**Milestone 1: agent → server → screen (week 1)**
+**Milestone 1: agent → server → screen** (code done, step 6 open)
 
 The Python server was never deployed and never held real data, so there is **nothing to migrate**: no database adoption code, no SQLAlchemy-style URLs, no upgrade docs. The API contract (paths, JSON field names, status codes, the `dmn_agt_` token format, sha256 token hashes) stays exactly as defined in `api/openapi.yaml` because it is the contract, not for backward compatibility. The repo contains no Python: tooling and tests are Go (plus Node for `web/`).
 
@@ -283,15 +312,15 @@ The Python server was never deployed and never held real data, so there is **not
 3. Agent: enroll, heartbeat loop, package inventory, agent-owned `state.json` (with `state_version`), read-only loading of the root-owned operator keys file, `keygen` and root-only `pin-key`, `-once`, `capabilities` self-report in the heartbeat.
 4. Web: admin-token login, server table (status, OS, load, memory %, disk %, packages, agent version), auto-refresh.
 5. `deploy/`: docker-compose (server + postgres; the Dockerfile builds web with Node, embeds it, builds a static `daemon-server` with `CGO_ENABLED=0` and ships it on a distroless `nonroot` image; the server runs migrations on startup), goreleaser config that releases both binaries, hardened systemd unit (`systemd-analyze security` score in the docs), install script with a `--profile` flag where only `hangar` exists for now (no extra groups), and `docs/threat-model.md` with the privilege table.
-6. Deploy to the team VPS and enroll the VPS itself.
+6. **Open:** deploy to the team VPS and enroll the VPS itself.
 
-**Milestone 2: first real value (week 2)**
+**Milestone 2: first real value** (code done, the last item open)
 - Agentless checks by URL: uptime, SSL expiry, domain expiry (RDAP/WHOIS).
 - Telegram alerts (offline agent, site down, cert/domain expiring).
 - Rollup tables, rollup + retention jobs, server charts with tier routing.
-- Connect all Join Way projects.
+- **Open:** connect all Join Way projects.
 
-**After M2: keep improving Hangar** based on what the team actually uses day to day. Move on to the next module only when Hangar is something the team would not give up.
+**After M2 (now): keep improving Hangar** based on what the team actually uses day to day. Move on to the next module only when Hangar is something the team would not give up.
 
 **Later, no dates: Дежурный v1, read-only**
 - Match inventory against OSV/KEV via osv-scanner. Alert only on CVEs that affect *this* host, with higher priority for KEV and internet-exposed services. Each alert includes the fix command.
@@ -304,4 +333,6 @@ The Python server was never deployed and never held real data, so there is **not
 
 ## Before going public
 
-LICENSE files, README with a 5-minute install and a demo GIF, CONTRIBUTING.md, CLA, **SECURITY.md** (private disclosure address, response SLA, GitHub Security Advisories enabled), a threat-model doc (what the agent can and cannot access), Dependabot/Renovate, signed releases. Pick a searchable name: "daemon" is the working name.
+Done: LICENSE files, the threat-model doc, signed releases.
+
+Still to do: README with a 5-minute install and a demo GIF, CONTRIBUTING.md, CLA, **SECURITY.md** (private disclosure address, response SLA, GitHub Security Advisories enabled), Dependabot/Renovate. Pick a searchable name: "daemon" is the working name.
