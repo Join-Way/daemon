@@ -130,6 +130,7 @@ docs/adr/         architecture decision records
 Auth rules:
 - Agent tokens are random, prefixed `dmn_agt_`. Store **only the sha256 hash**. Compare secrets with `crypto/subtle.ConstantTimeCompare`.
 - Enrollment token (`DAEMON_ENROLL_TOKEN`) and admin token (`DAEMON_ADMIN_TOKEN`) are env vars, min 16 chars. They are an MVP stand-in for per-project enrollment tokens and real user auth.
+- Wrong admin and enrollment tokens are limited per client address (`auth.Limiter`): 10 at once, then one per 30 s, answered with 429. Agent tokens are not limited, so a blocked address never stops monitoring.
 - If the agent gets a 401 on heartbeat, it **stops and asks for re-enrollment**. It never silently re-enrolls.
 - Config uses the `DAEMON_` env prefix: `DATABASE_URL`, `ENROLL_TOKEN`, `ADMIN_TOKEN`, `LISTEN_ADDR` (default `:8080`), `OFFLINE_AFTER_SECONDS` (default 90), `AUTO_MIGRATE` (default true), `API_DOCS` (default true). Also:
   - Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_LANGUAGE` (`en` or `ru`, default `en`);
@@ -297,7 +298,7 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 Built beyond the M1–M2 plan: pending package updates and reboot status (ADR-0005), a page per server, the "what needs attention" list, disk usage alerts, alert history, light and dark themes.
 
-Known gaps: partitioning of `heartbeats` (not needed at this volume), login rate limiting, a real team handle in `.github/CODEOWNERS`, and the rest of "Before going public".
+Known gaps: partitioning of `heartbeats` (not needed at this volume), a real team handle in `.github/CODEOWNERS`, and the rest of "Before going public".
 
 > **Current focus: Hangar only (Milestones 1–2 and polishing them).** Дежурный and RestoreRunner have **no dates** and are not being worked on. Do not implement their features (CVE matching, log reading, task execution, the privileged helper, backups) unless a task explicitly asks for it.
 >

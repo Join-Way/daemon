@@ -150,8 +150,20 @@ These are deliberate shortcuts of the first version.
   can register agents. The plan is per-project, expiring, single-use tokens.
 - **One admin token** (`DAEMON_ADMIN_TOKEN`) instead of user accounts. It is
   kept in the browser's `sessionStorage`. The plan is real user auth.
-- **No rate limiting** on registration or login. Put the server behind a
-  reverse proxy that limits request rates.
+- **Only wrong tokens are rate limited.** One address gets 10 wrong admin
+  tokens and 10 wrong enrollment tokens, then one more every 30 seconds
+  (IPv6 counts by /64). Until then every attempt from it gets a 429, the right
+  token included. The counters are in memory, per server process. Agent tokens
+  are not limited (32 random bytes cannot be guessed), and neither is request
+  volume: use the reverse proxy for that. Someone with a larger IPv6 block (a
+  /56 or /48) gets a separate limit for each /64, so the limit only slows
+  guessing; a long random token is the real protection.
+- **The client address comes from the last `X-Forwarded-For` entry** when the
+  direct peer has a loopback or private address. The proxy must set that
+  header, or all clients share one limit. People behind one shared address
+  (NAT, or a proxy that does not pass on the client address) also share one
+  limit, so one of them can lock the others out for a while. Someone who can reach the server
+  port from a private network without the proxy can forge it.
 - **TLS is terminated by the operator's reverse proxy**, not by daemon-server.
 - **Site checks fetch whatever URL the admin enters**, including internal
   addresses reachable from the server (server-side request forgery by design).
