@@ -53,6 +53,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RegisterResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "422": { $ref: "#/components/responses/Invalid" }
 
   /api/v1/agents/heartbeat:
@@ -98,6 +99,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
 
   /api/v1/agents/sparklines:
     get:
@@ -123,6 +125,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SparklineList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "422": { $ref: "#/components/responses/Invalid" }
 
   /api/v1/agents/{agent_id}:
@@ -140,6 +143,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentDetail" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
     delete:
@@ -152,6 +156,7 @@ paths:
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
@@ -170,6 +175,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PackageList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
@@ -192,6 +198,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/InventoryEventList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
@@ -220,6 +227,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MetricSeries" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
@@ -236,6 +244,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CheckList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
     post:
       operationId: createCheck
       tags: [checks]
@@ -253,6 +262,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CheckOut" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "422": { $ref: "#/components/responses/Invalid" }
 
   /api/v1/checks/{check_id}:
@@ -266,6 +276,7 @@ paths:
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
@@ -287,6 +298,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AlertList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
         "422": { $ref: "#/components/responses/Invalid" }
 
 components:
@@ -305,6 +317,15 @@ components:
       description: Missing or wrong token.
       headers:
         WWW-Authenticate: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyAttempts:
+      description: |
+        Too many wrong tokens from this address. The request was refused
+        without checking its token; try again after Retry-After seconds.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
