@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { fetchAgents, UnauthorizedError } from "@/api/client";
+import { ApiError, fetchAgents, UnauthorizedError } from "@/api/client";
 import { LogoMark } from "@/components/LogoMark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,11 +21,13 @@ export function LoginForm({ onLogin }: { onLogin: (token: string) => void }) {
       await fetchAgents(token);
       onLogin(token);
     } catch (err) {
-      setError(
-        err instanceof UnauthorizedError
-          ? "That admin token was not accepted."
-          : "Could not reach the daemon server.",
-      );
+      if (err instanceof UnauthorizedError) {
+        setError("That admin token was not accepted.");
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError("Too many wrong tokens from your address. Wait a minute and try again.");
+      } else {
+        setError("Could not reach the daemon server.");
+      }
     } finally {
       setBusy(false);
     }
