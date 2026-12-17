@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/Join-Way/daemon/compare/v0.2.0...v0.3.0) (2026-12-17)
+
+
+### Features
+
+* **api:** add 429 to operations that check a shared token ([4b0df44](https://github.com/Join-Way/daemon/commit/4b0df44428b488487b28fb36d83613054cfed47c))
+* **api:** add disk_usage to AlertOut kind enum ([1861362](https://github.com/Join-Way/daemon/commit/18613625293ce1f0ec460c5f0686c531fb14ec11))
+* **server:** add a limiter for wrong secrets per client address ([811c123](https://github.com/Join-Way/daemon/commit/811c12304165d02c0eb7446f0c7cd95b2cde0c72))
+* **server:** alert on high disk usage with Telegram notifications ([72727d5](https://github.com/Join-Way/daemon/commit/72727d54c380fdd2e75de26507ccec8598eb7dd6))
+* **server:** limit wrong admin and enrollment tokens ([30184fc](https://github.com/Join-Way/daemon/commit/30184fc2b374bb43aa35443fe8b87261970affe6))
+* **server:** limit wrong admin and enrollment tokens per address ([5eb6884](https://github.com/Join-Way/daemon/commit/5eb6884f3002cbafd23465ae2c496dbbf2d5720a))
+* **web:** add alert history view, disk alert details, and unit tests ([7e2f6f9](https://github.com/Join-Way/daemon/commit/7e2f6f971a9936f0e869cda1187d7ffe3b1f4ca4))
+* **web:** tell when there were too many sign-in attempts ([5dcfee7](https://github.com/Join-Way/daemon/commit/5dcfee7ef7278625a203b525d7f7d4f51765c925))
+
+
+### Bug Fixes
+
+* **server:** add hysteresis to disk alerts and judge only reporting hosts ([3a77ed5](https://github.com/Join-Way/daemon/commit/3a77ed5425a4d309bc98cf2bacabdff238099108))
+* **web:** show disk item from the server's open alert ([c17d20b](https://github.com/Join-Way/daemon/commit/c17d20ba6854a33bb7d6afec83c76abc362326d6))
+
 ## [0.2.0](https://github.com/Join-Way/daemon/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
