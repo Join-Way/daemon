@@ -89,6 +89,7 @@ func (s *Server) ListAgentVulnerabilities(ctx context.Context, req ListAgentVuln
 		out.KevUpdatedAt = utcPtr(&updated)
 	}
 	if counted(summary.Status) {
+		out.KernelChecked = a.VulnKernelChecked
 		findings, err := q.ListPackageFindings(ctx, req.AgentId)
 		if err != nil {
 			return nil, err

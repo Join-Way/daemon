@@ -92,6 +92,8 @@ ALTER TABLE agents
     -- scan found the data does not cover.
     ADD COLUMN vuln_ecosystem         text,
     ADD COLUMN vuln_uncovered         text,
+    -- The last successful scan matched a package to the running kernel.
+    ADD COLUMN vuln_kernel_checked    boolean NOT NULL DEFAULT false,
     -- Counts of the findings, so that the fleet list does not aggregate them.
     ADD COLUMN vuln_total             integer NOT NULL DEFAULT 0,
     ADD COLUMN vuln_critical          integer NOT NULL DEFAULT 0,
@@ -113,6 +115,7 @@ ALTER TABLE agents
     DROP COLUMN vuln_error,
     DROP COLUMN vuln_ecosystem,
     DROP COLUMN vuln_uncovered,
+    DROP COLUMN vuln_kernel_checked,
     DROP COLUMN vuln_total,
     DROP COLUMN vuln_critical,
     DROP COLUMN vuln_high,

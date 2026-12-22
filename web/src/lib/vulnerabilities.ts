@@ -138,6 +138,13 @@ export function scanNotice(list: VulnerabilityList, now: number): ScanNotice | n
   }
 }
 
+/** Said beside the findings of a scan that could not include the kernel. */
+export function kernelNotice(list: VulnerabilityList): string | null {
+  const scanned = list.status === "ok" || (list.status === "error" && list.scanned_at !== null);
+  if (!scanned || list.kernel_checked) return null;
+  return "The running kernel was not checked: no installed package matches it.";
+}
+
 /** Counts for the fleet table; null when there is no current scan to count. */
 export function fleetCounts(
   summary: VulnerabilitySummary,

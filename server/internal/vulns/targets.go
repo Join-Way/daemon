@@ -160,11 +160,16 @@ func alpineTargets(b *builder, release string, packages []Package) {
 	}
 	for _, p := range packages {
 		src := sourceName(p)
-		kernel := apkKernelSources[src]
-		if kernel && (p.Name != image || p.Version != version) {
+		if !apkKernelSources[src] {
+			b.add(src, cmp.Or(p.SourceVersion, p.Version), src, p.Name, false)
 			continue
 		}
-		b.add(src, cmp.Or(p.SourceVersion, p.Version), src, p.Name, kernel)
+		// "apk upgrade" replaces the kernel package, and until the reboot no
+		// installed package has the running version. So the flavour's package
+		// says which kernel this is, and the version is the running one.
+		if p.Name == image {
+			b.add(src, version, src, p.Name, true)
+		}
 	}
 }
 

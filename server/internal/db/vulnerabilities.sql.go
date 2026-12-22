@@ -494,18 +494,20 @@ UPDATE agents
 SET vuln_scanned_at = $1, vuln_attempted_at = $2,
     vuln_attempted_rev = $3, vuln_next_scan_at = $4,
     vuln_failures = 0, vuln_error = NULL,
-    vuln_ecosystem = $5, vuln_uncovered = $6
-WHERE id = $7
+    vuln_ecosystem = $5, vuln_uncovered = $6,
+    vuln_kernel_checked = $7
+WHERE id = $8
 `
 
 type RecordVulnScanSuccessParams struct {
-	ScannedAt    *time.Time
-	AttemptedAt  *time.Time
-	AttemptedRev *int64
-	NextScanAt   *time.Time
-	Ecosystem    *string
-	Uncovered    *string
-	ID           uuid.UUID
+	ScannedAt     *time.Time
+	AttemptedAt   *time.Time
+	AttemptedRev  *int64
+	NextScanAt    *time.Time
+	Ecosystem     *string
+	Uncovered     *string
+	KernelChecked bool
+	ID            uuid.UUID
 }
 
 func (q *Queries) RecordVulnScanSuccess(ctx context.Context, arg RecordVulnScanSuccessParams) error {
@@ -516,6 +518,7 @@ func (q *Queries) RecordVulnScanSuccess(ctx context.Context, arg RecordVulnScanS
 		arg.NextScanAt,
 		arg.Ecosystem,
 		arg.Uncovered,
+		arg.KernelChecked,
 		arg.ID,
 	)
 	return err

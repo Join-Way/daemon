@@ -223,7 +223,10 @@ func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanSt
 	}
 	rows := findings(host.ID, ecosystem, targets, refs, states, sourceVersions(ecosystem, packages))
 	stats.findings = len(rows)
-	return stats, s.replace(ctx, host, outcome{ecosystem: ecosystem, rows: rows})
+	return stats, s.replace(ctx, host, outcome{
+		ecosystem: ecosystem, rows: rows,
+		kernelChecked: slices.ContainsFunc(targets, func(t vulns.Target) bool { return t.Kernel }),
+	})
 }
 
 // want is one record to fetch.
@@ -530,6 +533,8 @@ type outcome struct {
 	ecosystem string
 	uncovered string // an ecosystem the data does not cover
 	rows      []db.InsertAgentVulnerabilitiesParams
+	// The running kernel is among what was asked about.
+	kernelChecked bool
 }
 
 // replace swaps the host's findings for those of the outcome in one
@@ -586,7 +591,7 @@ func (s *Scanner) replace(ctx context.Context, host db.NextDueVulnAgentRow, out 
 		}
 		return q.RecordVulnScanSuccess(ctx, db.RecordVulnScanSuccessParams{
 			ID: host.ID, ScannedAt: scannedAt, AttemptedAt: &now, AttemptedRev: &host.VulnInputRev, NextScanAt: &next,
-			Ecosystem: ecosystem, Uncovered: uncovered,
+			Ecosystem: ecosystem, Uncovered: uncovered, KernelChecked: out.kernelChecked,
 		})
 	})
 }

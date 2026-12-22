@@ -44,6 +44,7 @@ type Agent struct {
 	VulnError            *string
 	VulnEcosystem        *string
 	VulnUncovered        *string
+	VulnKernelChecked    bool
 	VulnTotal            int32
 	VulnCritical         int32
 	VulnHigh             int32

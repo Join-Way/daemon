@@ -32,7 +32,8 @@ UPDATE agents
 SET vuln_scanned_at = sqlc.narg('scanned_at'), vuln_attempted_at = @attempted_at,
     vuln_attempted_rev = @attempted_rev, vuln_next_scan_at = @next_scan_at,
     vuln_failures = 0, vuln_error = NULL,
-    vuln_ecosystem = sqlc.narg('ecosystem'), vuln_uncovered = sqlc.narg('uncovered')
+    vuln_ecosystem = sqlc.narg('ecosystem'), vuln_uncovered = sqlc.narg('uncovered'),
+    vuln_kernel_checked = @kernel_checked
 WHERE id = @id;
 
 -- name: RecordVulnScanFailure :exec

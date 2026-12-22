@@ -780,6 +780,11 @@ type VulnerabilityList struct {
 	// Error Why the last scan failed.
 	Error *string `json:"error"`
 
+	// KernelChecked The findings include the running kernel. False when no installed
+	// package matches it (a custom kernel, a container), and when there
+	// is no scan.
+	KernelChecked bool `json:"kernel_checked"`
+
 	// KevUpdatedAt When the CISA catalog was last read; null means nothing is marked as exploited yet.
 	KevUpdatedAt *time.Time `json:"kev_updated_at"`
 

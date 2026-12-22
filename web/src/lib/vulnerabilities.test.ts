@@ -13,6 +13,7 @@ import {
   fleetCounts,
   hiddenExploited,
   joinPages,
+  kernelNotice,
   nextOffset,
   recordName,
   safeUrl,
@@ -58,10 +59,23 @@ function makeList(overrides: Partial<VulnerabilityList> = {}, total = 0): Vulner
     error: null,
     summary: { ...summary, total },
     kev_updated_at: null,
+    kernel_checked: true,
     packages: [],
     ...overrides,
   };
 }
+
+describe("kernelNotice", () => {
+  it("speaks only about a scan that left the kernel out", () => {
+    const unchecked = { kernel_checked: false };
+    expect(kernelNotice(makeList(unchecked))).toContain("running kernel was not checked");
+    expect(kernelNotice(makeList())).toBeNull();
+    expect(
+      kernelNotice(makeList({ ...unchecked, status: "pending", scanned_at: null })),
+    ).toBeNull();
+    expect(kernelNotice(makeList({ ...unchecked, status: "error", scanned_at: null }))).toBeNull();
+  });
+});
 
 describe("recordName and safeUrl", () => {
   it("falls back to the OSV id without a CVE", () => {

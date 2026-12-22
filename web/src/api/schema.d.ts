@@ -596,6 +596,12 @@ export interface components {
              */
             kev_updated_at: string | null;
             /**
+             * @description The findings include the running kernel. False when no installed
+             *     package matches it (a custom kernel, a container), and when there
+             *     is no scan.
+             */
+            kernel_checked: boolean;
+            /**
              * @description Ordered by exploited findings with a fix, exploited, critical, high
              *     and total.
              */

@@ -7,6 +7,7 @@ import { formatAgo } from "@/lib/format";
 import {
   filterPackages,
   hiddenExploited,
+  kernelNotice,
   scanNotice,
   VULNERABILITY_FILTERS,
   type VulnerabilityFilter,
@@ -98,6 +99,9 @@ export function VulnerabilitiesCard({
           >
             {notice.text}
           </p>
+        )}
+        {data && kernelNotice(data) && (
+          <p className="text-sm text-warn-text">{kernelNotice(data)}</p>
         )}
         {counts.all > 0 && (
           <>

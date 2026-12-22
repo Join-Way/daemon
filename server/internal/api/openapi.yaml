@@ -776,7 +776,7 @@ components:
 
     VulnerabilityList:
       type: object
-      required: [status, scanned_at, error, summary, kev_updated_at, packages]
+      required: [status, scanned_at, error, summary, kev_updated_at, kernel_checked, packages]
       properties:
         status: { $ref: "#/components/schemas/VulnerabilityStatus" }
         scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
@@ -787,6 +787,12 @@ components:
           format: date-time
           nullable: true
           description: When the CISA catalog was last read; null means nothing is marked as exploited yet.
+        kernel_checked:
+          type: boolean
+          description: |
+            The findings include the running kernel. False when no installed
+            package matches it (a custom kernel, a container), and when there
+            is no scan.
         packages:
           type: array
           description: |
