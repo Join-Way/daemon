@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ListeningPortOut } from "@/api/client";
-import { addressText, groupPorts, portsNoLongerReported, portsSent, usualService } from "./ports";
+import {
+  addressText,
+  groupPorts,
+  PORTS_NOT_SEEN,
+  portsNoLongerReported,
+  portsSent,
+  usualService,
+} from "./ports";
 
 function port(
   number: number,
@@ -75,5 +82,11 @@ describe("how current the list is", () => {
     expect(portsNoLongerReported("ok", { listening_ports: true })).toBe(false);
     expect(portsNoLongerReported("not_reported", {})).toBe(false);
     expect(portsSent(sent, false, now)).toBe("last sent 11m ago");
+  });
+});
+
+describe("PORTS_NOT_SEEN", () => {
+  it("names the UDP ports that are left out", () => {
+    expect(PORTS_NOT_SEEN).toContain("UDP");
   });
 });

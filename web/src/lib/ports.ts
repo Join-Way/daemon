@@ -142,4 +142,4 @@ export function portsNoLongerReported(
 }
 
 export const PORTS_NOT_SEEN =
-  "daemon does not see which program owns a port, what the firewall lets through, or ports forwarded by NAT rules alone (a Kubernetes NodePort, for example).";
+  "daemon does not see which program owns a port, what the firewall lets through, or ports forwarded by NAT rules alone (a Kubernetes NodePort, for example). UDP ports in the range the system uses for outgoing connections are left out.";
