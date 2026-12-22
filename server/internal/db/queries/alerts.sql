@@ -25,6 +25,10 @@ UPDATE alerts SET resolved_at = $2 WHERE id = $1;
 -- name: DeleteAlertsByKey :exec
 DELETE FROM alerts WHERE key = ANY(@keys::text[]);
 
+-- name: DeleteAlertsByPrefix :exec
+-- For alerts with a variable last key part, such as one per source package.
+DELETE FROM alerts WHERE starts_with(key, @prefix);
+
 -- name: ListAlerts :many
 SELECT * FROM alerts
 WHERE NOT @open_only::boolean OR resolved_at IS NULL

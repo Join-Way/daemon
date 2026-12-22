@@ -9,6 +9,45 @@ import (
 	"context"
 )
 
+// iteratorForInsertAgentVulnerabilities implements pgx.CopyFromSource.
+type iteratorForInsertAgentVulnerabilities struct {
+	rows                 []InsertAgentVulnerabilitiesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertAgentVulnerabilities) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertAgentVulnerabilities) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].AgentID,
+		r.rows[0].SourceName,
+		r.rows[0].OsvID,
+		r.rows[0].Ecosystem,
+		r.rows[0].PackageName,
+		r.rows[0].InstalledVersion,
+		r.rows[0].Packages,
+		r.rows[0].FirstSeenAt,
+	}, nil
+}
+
+func (r iteratorForInsertAgentVulnerabilities) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertAgentVulnerabilities(ctx context.Context, arg []InsertAgentVulnerabilitiesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"agent_vulnerabilities"}, []string{"agent_id", "source_name", "osv_id", "ecosystem", "package_name", "installed_version", "packages", "first_seen_at"}, &iteratorForInsertAgentVulnerabilities{rows: arg})
+}
+
 // iteratorForInsertInventoryEvents implements pgx.CopyFromSource.
 type iteratorForInsertInventoryEvents struct {
 	rows                 []InsertInventoryEventsParams
@@ -45,6 +84,41 @@ func (r iteratorForInsertInventoryEvents) Err() error {
 
 func (q *Queries) InsertInventoryEvents(ctx context.Context, arg []InsertInventoryEventsParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"inventory_events"}, []string{"agent_id", "occurred_at", "action", "name", "arch", "old_version", "new_version"}, &iteratorForInsertInventoryEvents{rows: arg})
+}
+
+// iteratorForInsertKEVEntries implements pgx.CopyFromSource.
+type iteratorForInsertKEVEntries struct {
+	rows                 []InsertKEVEntriesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertKEVEntries) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertKEVEntries) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].Cve,
+		r.rows[0].DateAdded,
+		r.rows[0].Name,
+		r.rows[0].Ransomware,
+	}, nil
+}
+
+func (r iteratorForInsertKEVEntries) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertKEVEntries(ctx context.Context, arg []InsertKEVEntriesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"kev_entries"}, []string{"cve", "date_added", "name", "ransomware"}, &iteratorForInsertKEVEntries{rows: arg})
 }
 
 // iteratorForInsertPackageUpdates implements pgx.CopyFromSource.

@@ -11,14 +11,25 @@ SELECT id, token_hash FROM agents WHERE token_hash = $1;
 SELECT packages FROM agents WHERE id = $1 FOR UPDATE;
 
 -- name: RecordHeartbeat :exec
-UPDATE agents
+-- The CTE holds the values before the update: a new kernel or OS version makes
+-- the host due for a vulnerability scan.
+WITH before AS (
+    SELECT b.id, b.kernel, b.os_id, b.os_version_id FROM agents b WHERE b.id = $1 FOR UPDATE
+)
+UPDATE agents a
 SET hostname = $2, os = $3, kernel = $4, arch = $5, agent_version = $6,
-    last_seen_at = $7, last_metrics = $8, capabilities = $9
-WHERE id = $1;
+    last_seen_at = $7, last_metrics = $8, capabilities = $9,
+    os_id = sqlc.narg('os_id'), os_version_id = sqlc.narg('os_version_id'),
+    vuln_input_rev = a.vuln_input_rev + CASE
+        WHEN (before.kernel, before.os_id, before.os_version_id) IS DISTINCT FROM
+             ($4::varchar, sqlc.narg('os_id')::varchar, sqlc.narg('os_version_id')::varchar) THEN 1 ELSE 0 END
+FROM before
+WHERE a.id = before.id;
 
 -- name: SetAgentPackages :exec
 UPDATE agents
-SET packages = $2, package_count = $3, packages_updated_at = $4
+SET packages = $2, package_count = $3, packages_updated_at = $4,
+    vuln_input_rev = vuln_input_rev + CASE WHEN @changed::boolean THEN 1 ELSE 0 END
 WHERE id = $1;
 
 -- name: InsertHeartbeat :exec
@@ -37,6 +48,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
        a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
        a.updates_listed_at, a.reboot_required, a.reboot_required_since, a.package_manager,
+       a.os_id, a.os_version_id, a.vuln_scanned_at, a.vuln_error,
+       a.vuln_total, a.vuln_critical, a.vuln_high, a.vuln_known_exploited, a.vuln_fixable, a.vuln_exploited_fixable,
        o.first_seen_at AS oldest_security_at,
        coalesce(u.total, 0)::integer AS update_count,
        coalesce(u.security, 0)::integer AS security_update_count,

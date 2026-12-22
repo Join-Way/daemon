@@ -153,6 +153,8 @@ const listAgents = `-- name: ListAgents :many
 SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
        a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
        a.updates_listed_at, a.reboot_required, a.reboot_required_since, a.package_manager,
+       a.os_id, a.os_version_id, a.vuln_scanned_at, a.vuln_error,
+       a.vuln_total, a.vuln_critical, a.vuln_high, a.vuln_known_exploited, a.vuln_fixable, a.vuln_exploited_fixable,
        o.first_seen_at AS oldest_security_at,
        coalesce(u.total, 0)::integer AS update_count,
        coalesce(u.security, 0)::integer AS security_update_count,
@@ -179,27 +181,37 @@ ORDER BY a.hostname, a.id
 `
 
 type ListAgentsRow struct {
-	ID                  uuid.UUID
-	Hostname            string
-	Os                  string
-	Kernel              string
-	Arch                string
-	AgentVersion        string
-	CreatedAt           time.Time
-	LastSeenAt          *time.Time
-	LastMetrics         []byte
-	Capabilities        []byte
-	PackageCount        *int32
-	PackagesUpdatedAt   *time.Time
-	UpdatesListedAt     *time.Time
-	RebootRequired      *bool
-	RebootRequiredSince *time.Time
-	PackageManager      *string
-	OldestSecurityAt    *time.Time
-	UpdateCount         int32
-	SecurityUpdateCount int32
-	MajorUpdateCount    int32
-	SecurityKnownCount  int32
+	ID                   uuid.UUID
+	Hostname             string
+	Os                   string
+	Kernel               string
+	Arch                 string
+	AgentVersion         string
+	CreatedAt            time.Time
+	LastSeenAt           *time.Time
+	LastMetrics          []byte
+	Capabilities         []byte
+	PackageCount         *int32
+	PackagesUpdatedAt    *time.Time
+	UpdatesListedAt      *time.Time
+	RebootRequired       *bool
+	RebootRequiredSince  *time.Time
+	PackageManager       *string
+	OsID                 *string
+	OsVersionID          *string
+	VulnScannedAt        *time.Time
+	VulnError            *string
+	VulnTotal            int32
+	VulnCritical         int32
+	VulnHigh             int32
+	VulnKnownExploited   int32
+	VulnFixable          int32
+	VulnExploitedFixable int32
+	OldestSecurityAt     *time.Time
+	UpdateCount          int32
+	SecurityUpdateCount  int32
+	MajorUpdateCount     int32
+	SecurityKnownCount   int32
 }
 
 // Every agent, or only the one with id when it is given. Never selects
@@ -232,6 +244,16 @@ func (q *Queries) ListAgents(ctx context.Context, id *uuid.UUID) ([]ListAgentsRo
 			&i.RebootRequired,
 			&i.RebootRequiredSince,
 			&i.PackageManager,
+			&i.OsID,
+			&i.OsVersionID,
+			&i.VulnScannedAt,
+			&i.VulnError,
+			&i.VulnTotal,
+			&i.VulnCritical,
+			&i.VulnHigh,
+			&i.VulnKnownExploited,
+			&i.VulnFixable,
+			&i.VulnExploitedFixable,
 			&i.OldestSecurityAt,
 			&i.UpdateCount,
 			&i.SecurityUpdateCount,
@@ -261,10 +283,18 @@ func (q *Queries) LockAgentPackages(ctx context.Context, id uuid.UUID) ([]byte, 
 }
 
 const recordHeartbeat = `-- name: RecordHeartbeat :exec
-UPDATE agents
+WITH before AS (
+    SELECT b.id, b.kernel, b.os_id, b.os_version_id FROM agents b WHERE b.id = $1 FOR UPDATE
+)
+UPDATE agents a
 SET hostname = $2, os = $3, kernel = $4, arch = $5, agent_version = $6,
-    last_seen_at = $7, last_metrics = $8, capabilities = $9
-WHERE id = $1
+    last_seen_at = $7, last_metrics = $8, capabilities = $9,
+    os_id = $10, os_version_id = $11,
+    vuln_input_rev = a.vuln_input_rev + CASE
+        WHEN (before.kernel, before.os_id, before.os_version_id) IS DISTINCT FROM
+             ($4::varchar, $10::varchar, $11::varchar) THEN 1 ELSE 0 END
+FROM before
+WHERE a.id = before.id
 `
 
 type RecordHeartbeatParams struct {
@@ -277,8 +307,12 @@ type RecordHeartbeatParams struct {
 	LastSeenAt   *time.Time
 	LastMetrics  []byte
 	Capabilities []byte
+	OsID         *string
+	OsVersionID  *string
 }
 
+// The CTE holds the values before the update: a new kernel or OS version makes
+// the host due for a vulnerability scan.
 func (q *Queries) RecordHeartbeat(ctx context.Context, arg RecordHeartbeatParams) error {
 	_, err := q.db.Exec(ctx, recordHeartbeat,
 		arg.ID,
@@ -290,13 +324,16 @@ func (q *Queries) RecordHeartbeat(ctx context.Context, arg RecordHeartbeatParams
 		arg.LastSeenAt,
 		arg.LastMetrics,
 		arg.Capabilities,
+		arg.OsID,
+		arg.OsVersionID,
 	)
 	return err
 }
 
 const setAgentPackages = `-- name: SetAgentPackages :exec
 UPDATE agents
-SET packages = $2, package_count = $3, packages_updated_at = $4
+SET packages = $2, package_count = $3, packages_updated_at = $4,
+    vuln_input_rev = vuln_input_rev + CASE WHEN $5::boolean THEN 1 ELSE 0 END
 WHERE id = $1
 `
 
@@ -305,6 +342,7 @@ type SetAgentPackagesParams struct {
 	Packages          []byte
 	PackageCount      *int32
 	PackagesUpdatedAt *time.Time
+	Changed           bool
 }
 
 func (q *Queries) SetAgentPackages(ctx context.Context, arg SetAgentPackagesParams) error {
@@ -313,6 +351,7 @@ func (q *Queries) SetAgentPackages(ctx context.Context, arg SetAgentPackagesPara
 		arg.Packages,
 		arg.PackageCount,
 		arg.PackagesUpdatedAt,
+		arg.Changed,
 	)
 	return err
 }
