@@ -1,25 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, UnauthorizedError, type Vulnerability } from "@/api/client";
+import { api, UnauthorizedError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatAgo } from "@/lib/format";
 import {
-  recordName,
-  safeUrl,
+  filterPackages,
+  hiddenExploited,
   scanNotice,
   VULNERABILITY_FILTERS,
   type VulnerabilityFilter,
 } from "@/lib/vulnerabilities";
-import { ExploitedBadge } from "./ExploitedBadge";
 import { Segmented } from "./Segmented";
-import { SeverityChip } from "./SeverityChip";
+import { VulnerablePackageRow } from "./VulnerablePackageRow";
 
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
-/** Rows shown before "Show all": an unpatched host has hundreds of findings. */
-const PAGE = 50;
-/** Binary packages named in a row before "and N more". */
-const NAMED_PACKAGES = 6;
+/** Packages shown before "Show all". */
+const PAGE = 20;
 
 const FILTER_LABEL: Record<VulnerabilityFilter, string> = {
   fixable: "Can be fixed",
@@ -32,53 +29,6 @@ const EMPTY: Record<VulnerabilityFilter, string> = {
   exploited: "None of these findings is known to be exploited.",
   all: "No findings.",
 };
-
-function Finding({ v }: { v: Vulnerability }) {
-  const url = safeUrl(v.url);
-  const name = recordName(v);
-  const others = v.cve_ids.length - 1;
-  const more = v.packages.length - NAMED_PACKAGES;
-  return (
-    <li className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {url ? (
-            <a
-              className="rounded-sm font-mono text-[13px] font-semibold underline underline-offset-2 wrap-anywhere"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {name}
-            </a>
-          ) : (
-            <span className="font-mono text-[13px] font-semibold wrap-anywhere">{name}</span>
-          )}
-          {others > 0 && (
-            <span className="text-xs text-muted-foreground" title={v.cve_ids.slice(1).join(", ")}>
-              +{others} more
-            </span>
-          )}
-          <SeverityChip severity={v.severity} />
-          {v.known_exploited && <ExploitedBadge />}
-        </div>
-        {v.summary && <p className="text-muted-foreground wrap-anywhere">{v.summary}</p>}
-      </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="font-medium wrap-anywhere">{v.source_name}</span>
-        <span className="font-mono text-xs wrap-anywhere">
-          {v.installed_version}
-          {" → "}
-          {v.fixed_version ?? <span className="font-sans text-muted-foreground">No fix yet</span>}
-        </span>
-        <span className="text-xs text-muted-foreground wrap-anywhere" title={v.packages.join(", ")}>
-          {v.packages.slice(0, NAMED_PACKAGES).join(", ")}
-          {more > 0 && ` and ${more} more`}
-        </span>
-      </div>
-    </li>
-  );
-}
 
 /** Known vulnerabilities of one server's installed packages. */
 export function VulnerabilitiesCard({
@@ -98,17 +48,10 @@ export function VulnerabilitiesCard({
     refetchInterval: 60_000,
     retry,
   });
-  const findings = useQuery({
-    queryKey: ["vulnerability-findings", token, id, filter],
-    queryFn: ({ signal }) => api.agentFindings(token, id, filter, signal),
-    refetchInterval: 60_000,
-    retry,
-  });
   const data = result.data;
   const summary = data?.summary;
-  const shown = findings.data?.vulnerabilities ?? [];
-  const total = findings.data?.total ?? 0;
-  const unfixedExploited = summary ? summary.known_exploited - summary.exploited_fixable : 0;
+  const packages = filterPackages(data?.packages ?? [], filter);
+  const hidden = summary ? hiddenExploited(summary, filter) : null;
   const notice = data ? scanNotice(data, now) : null;
   const counts: Record<VulnerabilityFilter, number> = {
     fixable: summary?.fixable ?? 0,
@@ -130,9 +73,14 @@ export function VulnerabilitiesCard({
       <CardContent className="flex flex-col gap-4">
         {result.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
         {result.isError && (
-          <p className="text-sm text-warn-text wrap-anywhere" role="status">
-            Could not load vulnerabilities: {result.error.message}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+            <p className="text-warn-text wrap-anywhere">
+              Could not load vulnerabilities: {result.error.message}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void result.refetch()}>
+              Retry
+            </Button>
+          </div>
         )}
         {notice && (
           <p
@@ -140,11 +88,6 @@ export function VulnerabilitiesCard({
             role="status"
           >
             {notice.text}
-          </p>
-        )}
-        {findings.isError && (
-          <p className="text-sm text-warn-text wrap-anywhere" role="status">
-            Could not load the findings: {findings.error.message}
           </p>
         )}
         {counts.all > 0 && (
@@ -162,33 +105,24 @@ export function VulnerabilitiesCard({
                 setShowAll(false);
               }}
             />
-            {filter === "fixable" && unfixedExploited > 0 && (
-              <p className="text-sm text-crit-text">
-                {unfixedExploited} exploited without a fix yet, not in this list. See Exploited.
-              </p>
-            )}
+            {hidden && <p className="text-sm text-crit-text">{hidden}</p>}
             <ul className="divide-y rounded-lg border text-sm">
-              {(showAll ? shown : shown.slice(0, PAGE)).map((v) => (
-                <Finding key={`${v.id}/${v.source_name}/${v.installed_version}`} v={v} />
+              {(showAll ? packages : packages.slice(0, PAGE)).map((p) => (
+                <VulnerablePackageRow key={p.source_name} pkg={p} />
               ))}
-              {findings.data && shown.length === 0 && (
+              {packages.length === 0 && (
                 <li className="px-4 py-3 text-center text-muted-foreground">{EMPTY[filter]}</li>
               )}
             </ul>
-            {!showAll && shown.length > PAGE && (
+            {!showAll && packages.length > PAGE && (
               <Button
                 variant="outline"
                 size="sm"
                 className="w-fit"
                 onClick={() => setShowAll(true)}
               >
-                Show all {shown.length}
+                Show all {packages.length} packages
               </Button>
-            )}
-            {showAll && total > shown.length && (
-              <p className="text-sm text-muted-foreground">
-                Showing the first {shown.length} of {total}.
-              </p>
             )}
           </>
         )}
