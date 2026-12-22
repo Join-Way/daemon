@@ -413,7 +413,8 @@ func (q *Queries) LockVulnData(ctx context.Context) error {
 }
 
 const nextDueVulnAgent = `-- name: NextDueVulnAgent :one
-SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures
+SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures,
+       vuln_scanned_at, vuln_ecosystem
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
   AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= $1::timestamptz)
@@ -422,14 +423,16 @@ LIMIT 1
 `
 
 type NextDueVulnAgentRow struct {
-	ID           uuid.UUID
-	Hostname     string
-	OsID         *string
-	OsVersionID  *string
-	Kernel       string
-	Packages     []byte
-	VulnInputRev int64
-	VulnFailures int32
+	ID            uuid.UUID
+	Hostname      string
+	OsID          *string
+	OsVersionID   *string
+	Kernel        string
+	Packages      []byte
+	VulnInputRev  int64
+	VulnFailures  int32
+	VulnScannedAt *time.Time
+	VulnEcosystem *string
 }
 
 // A host is due when its inputs changed since the last attempt (or it was
@@ -447,6 +450,8 @@ func (q *Queries) NextDueVulnAgent(ctx context.Context, now time.Time) (NextDueV
 		&i.Packages,
 		&i.VulnInputRev,
 		&i.VulnFailures,
+		&i.VulnScannedAt,
+		&i.VulnEcosystem,
 	)
 	return i, err
 }
@@ -493,8 +498,9 @@ const recordVulnScanSuccess = `-- name: RecordVulnScanSuccess :exec
 UPDATE agents
 SET vuln_scanned_at = $1, vuln_attempted_at = $2,
     vuln_attempted_rev = $3, vuln_next_scan_at = $4,
-    vuln_failures = 0, vuln_error = NULL
-WHERE id = $5
+    vuln_failures = 0, vuln_error = NULL,
+    vuln_ecosystem = $5, vuln_uncovered = $6
+WHERE id = $7
 `
 
 type RecordVulnScanSuccessParams struct {
@@ -502,6 +508,8 @@ type RecordVulnScanSuccessParams struct {
 	AttemptedAt  *time.Time
 	AttemptedRev *int64
 	NextScanAt   *time.Time
+	Ecosystem    *string
+	Uncovered    *string
 	ID           uuid.UUID
 }
 
@@ -511,6 +519,8 @@ func (q *Queries) RecordVulnScanSuccess(ctx context.Context, arg RecordVulnScanS
 		arg.AttemptedAt,
 		arg.AttemptedRev,
 		arg.NextScanAt,
+		arg.Ecosystem,
+		arg.Uncovered,
 		arg.ID,
 	)
 	return err

@@ -48,7 +48,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 SELECT a.id, a.hostname, a.os, a.kernel, a.arch, a.agent_version, a.created_at, a.last_seen_at,
        a.last_metrics, a.capabilities, a.package_count, a.packages_updated_at,
        a.updates_listed_at, a.reboot_required, a.reboot_required_since, a.package_manager,
-       a.os_id, a.os_version_id, a.vuln_scanned_at, a.vuln_error,
+       a.os_id, a.os_version_id, a.vuln_scanned_at, a.vuln_error, a.vuln_uncovered,
        a.vuln_total, a.vuln_critical, a.vuln_high, a.vuln_known_exploited, a.vuln_fixable, a.vuln_exploited_fixable,
        o.first_seen_at AS oldest_security_at,
        coalesce(u.total, 0)::integer AS update_count,

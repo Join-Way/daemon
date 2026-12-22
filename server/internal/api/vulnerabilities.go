@@ -32,7 +32,8 @@ func (s *Server) vulnerabilityStatus(a db.ListAgentsRow) protocol.VulnerabilityS
 	if osID == "" { // an agent too old to say what it runs on
 		return protocol.VulnerabilityStatusPending
 	}
-	if _, ok := vulns.Ecosystem(osID, version); !ok {
+	ecosystem, ok := vulns.Ecosystem(osID, version)
+	if !ok || (a.VulnUncovered != nil && *a.VulnUncovered == ecosystem) {
 		return protocol.VulnerabilityStatusUnsupported
 	}
 	if a.VulnError != nil {

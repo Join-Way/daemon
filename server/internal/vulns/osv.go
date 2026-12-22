@@ -79,7 +79,7 @@ type osvQuery struct {
 		Ecosystem string `json:"ecosystem"`
 		Name      string `json:"name"`
 	} `json:"package"`
-	Version   string `json:"version"`
+	Version   string `json:"version,omitempty"`
 	PageToken string `json:"page_token,omitempty"`
 }
 
@@ -166,6 +166,23 @@ func (c *OSVClient) QueryBatch(ctx context.Context, ecosystem string, targets []
 		queue = next
 	}
 	return out, nil
+}
+
+// coverageProbe is a source package every covered distribution release has
+// records for.
+const coverageProbe = "openssl"
+
+// Covers tells whether OSV has records of single vulnerabilities for a
+// release. It answers a release it knows nothing about with an empty list, the
+// same as a clean host, so this has to be asked first. For Debian and Ubuntu
+// advisories do not count: QueryBatch leaves them out.
+func (c *OSVClient) Covers(ctx context.Context, ecosystem string) (bool, error) {
+	// No version: every record of the package.
+	refs, err := c.QueryBatch(ctx, ecosystem, []Target{{Name: coverageProbe}})
+	if err != nil {
+		return false, err
+	}
+	return len(refs[0]) > 0, nil
 }
 
 // GetVuln fetches one record.

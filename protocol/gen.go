@@ -791,7 +791,8 @@ type VulnerabilityList struct {
 	ScannedAt *time.Time `json:"scanned_at"`
 
 	// Status ok: scanned. pending: not scanned yet. unsupported: the distribution
-	// is not covered, which is not the same as having no vulnerabilities.
+	// is not supported, or the vulnerability data has no records for this
+	// release; that is not the same as having no vulnerabilities.
 	// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
 	// the last scan failed and the findings are from the last successful one.
 	Status VulnerabilityStatus `json:"status"`
@@ -803,7 +804,8 @@ type VulnerabilityList struct {
 }
 
 // VulnerabilityStatus ok: scanned. pending: not scanned yet. unsupported: the distribution
-// is not covered, which is not the same as having no vulnerabilities.
+// is not supported, or the vulnerability data has no records for this
+// release; that is not the same as having no vulnerabilities.
 // disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
 // the last scan failed and the findings are from the last successful one.
 type VulnerabilityStatus string
@@ -828,7 +830,8 @@ type VulnerabilitySummary struct {
 	ScannedAt *time.Time `json:"scanned_at"`
 
 	// Status ok: scanned. pending: not scanned yet. unsupported: the distribution
-	// is not covered, which is not the same as having no vulnerabilities.
+	// is not supported, or the vulnerability data has no records for this
+	// release; that is not the same as having no vulnerabilities.
 	// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
 	// the last scan failed and the findings are from the last successful one.
 	Status VulnerabilityStatus `json:"status"`

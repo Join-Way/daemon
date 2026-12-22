@@ -16,7 +16,8 @@ SELECT pg_advisory_xact_lock(hashtext('daemon.vuln_data:' || current_schema()));
 -- A host is due when its inputs changed since the last attempt (or it was
 -- never attempted), or its next scan time has come. A host without os_id is an
 -- old agent: it cannot be scanned.
-SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures
+SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures,
+       vuln_scanned_at, vuln_ecosystem
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
   AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= @now::timestamptz)
@@ -30,7 +31,8 @@ SELECT id FROM agents WHERE id = $1 FOR UPDATE;
 UPDATE agents
 SET vuln_scanned_at = sqlc.narg('scanned_at'), vuln_attempted_at = @attempted_at,
     vuln_attempted_rev = @attempted_rev, vuln_next_scan_at = @next_scan_at,
-    vuln_failures = 0, vuln_error = NULL
+    vuln_failures = 0, vuln_error = NULL,
+    vuln_ecosystem = sqlc.narg('ecosystem'), vuln_uncovered = sqlc.narg('uncovered')
 WHERE id = @id;
 
 -- name: RecordVulnScanFailure :exec

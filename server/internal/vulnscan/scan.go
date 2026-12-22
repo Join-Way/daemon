@@ -58,6 +58,8 @@ type Scanner struct {
 	KEV  *vulns.KEVClient
 	Log  *slog.Logger
 	Now  func() time.Time
+
+	coverage coverageCache
 }
 
 func (s *Scanner) now() time.Time {
@@ -180,7 +182,17 @@ func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanSt
 	ecosystem, supported := vulns.Ecosystem(osID, versionID)
 	if !supported {
 		// Findings of an earlier, supported version of this host are gone.
-		return stats, s.replace(ctx, host, "", nil, false)
+		return stats, s.replace(ctx, host, outcome{})
+	}
+	covered, err := s.covers(ctx, ecosystem)
+	if err != nil {
+		return stats, publicError{err}
+	}
+	if !covered {
+		if s.recentlyCovered(host, ecosystem) {
+			return stats, publicError{errNoLongerCovered}
+		}
+		return stats, s.replace(ctx, host, outcome{uncovered: ecosystem})
 	}
 
 	packages := make([]vulns.Package, len(stored))
@@ -208,7 +220,7 @@ func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanSt
 	}
 	rows := findings(host.ID, ecosystem, targets, refs, states)
 	stats.findings = len(rows)
-	return stats, s.replace(ctx, host, ecosystem, rows, true)
+	return stats, s.replace(ctx, host, outcome{ecosystem: ecosystem, rows: rows})
 }
 
 // want is one record to fetch.
@@ -474,13 +486,21 @@ func findings(agentID uuid.UUID, ecosystem string, targets []vulns.Target, refs 
 	return rows
 }
 
-// replace swaps the host's findings for rows in one transaction and records
-// the successful attempt. Findings keep their first_seen_at. A host deleted
-// meanwhile is left alone. A host whose inputs changed meanwhile stays due,
-// because the attempt is recorded for the revision that was scanned.
-func (s *Scanner) replace(ctx context.Context, host db.NextDueVulnAgentRow, ecosystem string,
-	rows []db.InsertAgentVulnerabilitiesParams, scanned bool,
-) error {
+// outcome is what a successful attempt leaves behind. ecosystem is the one the
+// findings are from; without it the host could not be checked.
+type outcome struct {
+	ecosystem string
+	uncovered string // an ecosystem the data does not cover
+	rows      []db.InsertAgentVulnerabilitiesParams
+}
+
+// replace swaps the host's findings for those of the outcome in one
+// transaction and records the successful attempt. Findings keep their
+// first_seen_at. A host deleted meanwhile is left alone. A host whose inputs
+// changed meanwhile stays due, because the attempt is recorded for the
+// revision that was scanned.
+func (s *Scanner) replace(ctx context.Context, host db.NextDueVulnAgentRow, out outcome) error {
+	rows := out.rows
 	return db.InTx(ctx, s.Pool, func(q *db.Queries, _ pgx.Tx) error {
 		if err := q.LockVulnData(ctx); err != nil {
 			return err
@@ -511,7 +531,7 @@ func (s *Scanner) replace(ctx context.Context, host db.NextDueVulnAgentRow, ecos
 		}
 		if len(rows) > 0 {
 			if _, err := q.InsertAgentVulnerabilities(ctx, rows); err != nil {
-				return fmt.Errorf("save %s findings: %w", ecosystem, err)
+				return fmt.Errorf("save %s findings: %w", out.ecosystem, err)
 			}
 		}
 		if err := q.RecountVulnerabilities(ctx, &host.ID); err != nil {
@@ -519,11 +539,16 @@ func (s *Scanner) replace(ctx context.Context, host db.NextDueVulnAgentRow, ecos
 		}
 		next := now.Add(Rescan)
 		var scannedAt *time.Time
-		if scanned {
-			scannedAt = &now
+		var ecosystem, uncovered *string
+		if out.ecosystem != "" {
+			scannedAt, ecosystem = &now, &out.ecosystem
+		}
+		if out.uncovered != "" {
+			uncovered = &out.uncovered
 		}
 		return q.RecordVulnScanSuccess(ctx, db.RecordVulnScanSuccessParams{
 			ID: host.ID, ScannedAt: scannedAt, AttemptedAt: &now, AttemptedRev: &host.VulnInputRev, NextScanAt: &next,
+			Ecosystem: ecosystem, Uncovered: uncovered,
 		})
 	})
 }

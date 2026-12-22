@@ -119,7 +119,7 @@ export function scanNotice(list: VulnerabilityList, now: number): ScanNotice | n
     case "unsupported":
       return {
         tone: "warning",
-        text: `daemon cannot check this system for vulnerabilities yet. That does not mean it has none.${earlier}`,
+        text: `daemon cannot check this server for vulnerabilities: its distribution is not supported, or the vulnerability data does not cover this release. That does not mean it has none.${earlier}`,
       };
     case "disabled":
       return {
@@ -149,7 +149,7 @@ export function fleetCounts(
 /** Why the fleet table has no counts for a host. */
 export const NO_COUNTS_REASON: Record<Exclude<VulnerabilitySummary["status"], "ok">, string> = {
   pending: "Not scanned yet",
-  unsupported: "This system is not supported",
+  unsupported: "This system or release is not covered",
   disabled: "Vulnerability scanning is switched off",
   error: "The last scan failed",
 };

@@ -109,9 +109,13 @@ func (f *fakeSources) batch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
+	canary := len(req.Queries) == 1 && req.Queries[0].Version == ""
 	f.mu.Lock()
 	f.queries++
 	fail, hook := f.failBatch, f.onBatch
+	if canary {
+		hook = nil
+	}
 	ids := make([]string, 0, len(f.records))
 	for id := range f.records {
 		ids = append(ids, id)
@@ -126,7 +130,7 @@ func (f *fakeSources) batch(w http.ResponseWriter, r *http.Request) {
 	for i, q := range req.Queries {
 		list := []any{}
 		for _, rec := range byPackage[[2]string{q.Package.Ecosystem, q.Package.Name}] {
-			if slices.Contains(rec.versions, q.Version) {
+			if q.Version == "" || slices.Contains(rec.versions, q.Version) {
 				list = append(list, map[string]any{"id": rec.id, "modified": f.modified[rec.id]})
 			}
 		}
@@ -278,6 +282,8 @@ func debianRecords() []fakeRecord {
 		debRecord("DEBIAN-CVE-2026-0004", "linux", "6.1.27-1", "6.1.90-1", cvssHigh, "CVE-2026-0004"),
 		debRecord("DEBIAN-CVE-2026-0005", "gcc-12", "12.2-1", "", "", "CVE-2026-0005"),
 		unimportant,
+		// Debian 13 is a release the data covers, with nothing for these versions.
+		{id: "DEBIAN-CVE-2026-1300", ecosystem: "Debian:13", pkg: "openssl", cves: []string{"CVE-2026-1300"}},
 		debRecord("ALBA-2026-1", "curl", "7.88-1", "7.88-2", cvssCritical), // no CVE: a bugfix advisory
 	}
 }

@@ -89,6 +89,12 @@ describe("scanNotice", () => {
     }
   });
 
+  it("does not blame the distribution alone for unsupported", () => {
+    const notice = scanNotice(makeList({ status: "unsupported", scanned_at: null }), NOW);
+    expect(notice?.text).toContain("does not cover this release");
+    expect(notice?.text).toContain("does not mean it has none");
+  });
+
   it("gives the error, the last success and points at the earlier findings", () => {
     const list = makeList({ status: "error", error: "api.osv.dev: timeout" }, 1);
     expect(scanNotice(list, NOW)).toEqual({

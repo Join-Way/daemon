@@ -42,6 +42,8 @@ type Agent struct {
 	VulnNextScanAt       *time.Time
 	VulnFailures         int32
 	VulnError            *string
+	VulnEcosystem        *string
+	VulnUncovered        *string
 	VulnTotal            int32
 	VulnCritical         int32
 	VulnHigh             int32
