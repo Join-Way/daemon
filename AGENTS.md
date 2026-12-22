@@ -17,7 +17,7 @@ Product rule: every module adds new *task types* to the **same agent**, never a 
 ### Who it is for: single project is first-class
 
 Two kinds of users, one product:
-- **A solo developer or small team with one product** (for example one VPS running one site). This is the most common open-source user and the main source of adoption. Our own first case: `monitor.miyaly-bus.kz` watching the MiyalyBus VPS.
+- **A solo developer or small team with one product** (for example one VPS running one site). This is the most common open-source user and the main source of adoption.
 - **An agency with many client projects.** The paying customer later.
 
 Rules:
