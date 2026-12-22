@@ -52,7 +52,7 @@ func (e *tenv) after(d time.Duration, online ...portHost) alerts.Counts {
 	for _, h := range online {
 		h.seen()
 	}
-	c, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), e.clock)
+	c, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), e.clock, false)
 	if err != nil {
 		e.t.Fatal(err)
 	}
