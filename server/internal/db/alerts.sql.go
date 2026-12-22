@@ -12,64 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const claimDueNotifications = `-- name: ClaimDueNotifications :many
-SELECT n.id, n.alert_id, n.event, n.created_at, n.next_attempt_at, n.attempts, n.sent_at, n.skipped, n.last_error, a.id, a.key, a.kind, a.severity, a.subject, a.details, a.opened_at, a.resolved_at
-FROM notifications n
-JOIN alerts a ON a.id = n.alert_id
-WHERE n.sent_at IS NULL AND n.next_attempt_at <= $1
-ORDER BY n.id
-LIMIT $2
-FOR UPDATE OF n SKIP LOCKED
-`
-
-type ClaimDueNotificationsParams struct {
-	NextAttemptAt time.Time
-	Limit         int32
-}
-
-type ClaimDueNotificationsRow struct {
-	Notification Notification
-	Alert        Alert
-}
-
-func (q *Queries) ClaimDueNotifications(ctx context.Context, arg ClaimDueNotificationsParams) ([]ClaimDueNotificationsRow, error) {
-	rows, err := q.db.Query(ctx, claimDueNotifications, arg.NextAttemptAt, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimDueNotificationsRow
-	for rows.Next() {
-		var i ClaimDueNotificationsRow
-		if err := rows.Scan(
-			&i.Notification.ID,
-			&i.Notification.AlertID,
-			&i.Notification.Event,
-			&i.Notification.CreatedAt,
-			&i.Notification.NextAttemptAt,
-			&i.Notification.Attempts,
-			&i.Notification.SentAt,
-			&i.Notification.Skipped,
-			&i.Notification.LastError,
-			&i.Alert.ID,
-			&i.Alert.Key,
-			&i.Alert.Kind,
-			&i.Alert.Severity,
-			&i.Alert.Subject,
-			&i.Alert.Details,
-			&i.Alert.OpenedAt,
-			&i.Alert.ResolvedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteAlertsByKey = `-- name: DeleteAlertsByKey :exec
 DELETE FROM alerts WHERE key = ANY($1::text[])
 `
@@ -164,6 +106,47 @@ func (q *Queries) ListAlerts(ctx context.Context, openOnly bool) ([]Alert, error
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDueNotificationHeads = `-- name: ListDueNotificationHeads :many
+SELECT h.id FROM (
+    SELECT DISTINCT ON (a.key) n.id,
+           bool_or(n.next_attempt_at <= $1::timestamptz) OVER (PARTITION BY a.key) AS due
+    FROM notifications n
+    JOIN alerts a ON a.id = n.alert_id
+    WHERE n.sent_at IS NULL
+    ORDER BY a.key, n.id
+) h
+WHERE h.due
+ORDER BY h.id
+LIMIT $2
+`
+
+type ListDueNotificationHeadsParams struct {
+	Now     time.Time
+	MaxKeys int32
+}
+
+// The oldest unsent notification of every alert key that has a due one. A key
+// is delivered through its head only, so that its messages stay in order.
+func (q *Queries) ListDueNotificationHeads(ctx context.Context, arg ListDueNotificationHeadsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listDueNotificationHeads, arg.Now, arg.MaxKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -324,6 +307,61 @@ func (q *Queries) ListSecurityUpdateBacklog(ctx context.Context, firstSeenAt tim
 	return items, nil
 }
 
+const listUnsentForKey = `-- name: ListUnsentForKey :many
+SELECT n.id, n.alert_id, n.event, n.created_at, n.next_attempt_at, n.attempts, n.sent_at, n.skipped, n.last_error, a.id, a.key, a.kind, a.severity, a.subject, a.details, a.opened_at, a.resolved_at
+FROM notifications n
+JOIN alerts a ON a.id = n.alert_id
+WHERE n.sent_at IS NULL AND a.key = (
+    SELECT k.key FROM notifications h JOIN alerts k ON k.id = h.alert_id WHERE h.id = $1
+)
+ORDER BY n.id
+`
+
+type ListUnsentForKeyRow struct {
+	Notification Notification
+	Alert        Alert
+}
+
+// Everything unsent under the key of the given notification, oldest first. One
+// statement, so the alert and its notifications agree with each other.
+func (q *Queries) ListUnsentForKey(ctx context.Context, id int64) ([]ListUnsentForKeyRow, error) {
+	rows, err := q.db.Query(ctx, listUnsentForKey, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnsentForKeyRow
+	for rows.Next() {
+		var i ListUnsentForKeyRow
+		if err := rows.Scan(
+			&i.Notification.ID,
+			&i.Notification.AlertID,
+			&i.Notification.Event,
+			&i.Notification.CreatedAt,
+			&i.Notification.NextAttemptAt,
+			&i.Notification.Attempts,
+			&i.Notification.SentAt,
+			&i.Notification.Skipped,
+			&i.Notification.LastError,
+			&i.Alert.ID,
+			&i.Alert.Key,
+			&i.Alert.Kind,
+			&i.Alert.Severity,
+			&i.Alert.Subject,
+			&i.Alert.Details,
+			&i.Alert.OpenedAt,
+			&i.Alert.ResolvedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAlertEvaluation = `-- name: LockAlertEvaluation :exec
 SELECT pg_advisory_xact_lock(hashtext('daemon.evaluate_alerts'))
 `
@@ -332,6 +370,20 @@ SELECT pg_advisory_xact_lock(hashtext('daemon.evaluate_alerts'))
 func (q *Queries) LockAlertEvaluation(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockAlertEvaluation)
 	return err
+}
+
+const lockNotification = `-- name: LockNotification :one
+SELECT id FROM notifications
+WHERE id = $1 AND sent_at IS NULL
+FOR UPDATE SKIP LOCKED
+`
+
+// Held while the head of a key is being sent: nobody else can send for it.
+func (q *Queries) LockNotification(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockNotification, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const markNotificationFailed = `-- name: MarkNotificationFailed :exec
@@ -403,6 +455,21 @@ func (q *Queries) OpenAlert(ctx context.Context, arg OpenAlertParams) (int64, er
 	return id, err
 }
 
+const postponeNotifications = `-- name: PostponeNotifications :exec
+UPDATE notifications SET next_attempt_at = $1
+WHERE id = ANY($2::bigint[])
+`
+
+type PostponeNotificationsParams struct {
+	NextAttemptAt time.Time
+	Ids           []int64
+}
+
+func (q *Queries) PostponeNotifications(ctx context.Context, arg PostponeNotificationsParams) error {
+	_, err := q.db.Exec(ctx, postponeNotifications, arg.NextAttemptAt, arg.Ids)
+	return err
+}
+
 const queueNotification = `-- name: QueueNotification :exec
 INSERT INTO notifications (alert_id, event, created_at, next_attempt_at)
 VALUES ($1, $2, $3, $3)
@@ -431,6 +498,20 @@ type ResolveAlertParams struct {
 func (q *Queries) ResolveAlert(ctx context.Context, arg ResolveAlertParams) error {
 	_, err := q.db.Exec(ctx, resolveAlert, arg.ID, arg.ResolvedAt)
 	return err
+}
+
+const skipDueNotifications = `-- name: SkipDueNotifications :execrows
+UPDATE notifications SET sent_at = $1, skipped = true
+WHERE sent_at IS NULL AND next_attempt_at <= $1
+`
+
+// For a server without Telegram.
+func (q *Queries) SkipDueNotifications(ctx context.Context, now *time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, skipDueNotifications, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateOpenAlert = `-- name: UpdateOpenAlert :exec

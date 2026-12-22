@@ -6,15 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/join-way/daemon/server/internal/db"
 )
 
 // MaxBackoff caps the wait between delivery attempts.
@@ -93,62 +87,4 @@ func Redact(text, secret string) string {
 		return text
 	}
 	return strings.ReplaceAll(text, secret, "***")
-}
-
-// DeliveryCounts reports one delivery run.
-type DeliveryCounts struct {
-	Sent, Skipped, Failed int
-}
-
-// Deliver sends due notifications from the outbox. With sender == nil
-// (Telegram not configured) they are marked as skipped, so enabling Telegram
-// later does not flood the chat with old alerts.
-func Deliver(ctx context.Context, pool *pgxpool.Pool, sender Sender, lang string, now time.Time, batch int32, log *slog.Logger) (DeliveryCounts, error) {
-	var counts DeliveryCounts
-	err := db.InTx(ctx, pool, func(q *db.Queries, _ pgx.Tx) error {
-		counts = DeliveryCounts{}
-		rows, err := q.ClaimDueNotifications(ctx, db.ClaimDueNotificationsParams{NextAttemptAt: now, Limit: batch})
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			n, a := row.Notification, row.Alert
-			if sender == nil {
-				if err := q.MarkNotificationSent(ctx, db.MarkNotificationSentParams{ID: n.ID, SentAt: &now, Skipped: true}); err != nil {
-					return err
-				}
-				counts.Skipped++
-				continue
-			}
-			text := Render(Message{
-				Kind: a.Kind, Severity: a.Severity, Subject: a.Subject, Details: a.Details,
-				OpenedAt: a.OpenedAt, ResolvedAt: a.ResolvedAt,
-			}, n.Event, lang)
-			if sendErr := sender.Send(ctx, text); sendErr != nil {
-				attempts := n.Attempts + 1
-				msg := truncate(sendErr.Error(), 500)
-				if err := q.MarkNotificationFailed(ctx, db.MarkNotificationFailedParams{
-					ID: n.ID, Attempts: attempts, NextAttemptAt: now.Add(Backoff(int(attempts))), LastError: &msg,
-				}); err != nil {
-					return err
-				}
-				counts.Failed++
-				log.Warn("telegram delivery failed", "notification", n.ID, "attempt", attempts, "error", msg)
-				continue
-			}
-			if err := q.MarkNotificationSent(ctx, db.MarkNotificationSentParams{ID: n.ID, SentAt: &now, Skipped: false}); err != nil {
-				return err
-			}
-			counts.Sent++
-		}
-		return nil
-	})
-	return counts, err
-}
-
-func truncate(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }

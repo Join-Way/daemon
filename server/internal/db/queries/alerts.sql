@@ -39,14 +39,46 @@ LIMIT 200;
 INSERT INTO notifications (alert_id, event, created_at, next_attempt_at)
 VALUES ($1, $2, $3, $3);
 
--- name: ClaimDueNotifications :many
+-- name: ListDueNotificationHeads :many
+-- The oldest unsent notification of every alert key that has a due one. A key
+-- is delivered through its head only, so that its messages stay in order.
+SELECT h.id FROM (
+    SELECT DISTINCT ON (a.key) n.id,
+           bool_or(n.next_attempt_at <= @now::timestamptz) OVER (PARTITION BY a.key) AS due
+    FROM notifications n
+    JOIN alerts a ON a.id = n.alert_id
+    WHERE n.sent_at IS NULL
+    ORDER BY a.key, n.id
+) h
+WHERE h.due
+ORDER BY h.id
+LIMIT @max_keys;
+
+-- name: LockNotification :one
+-- Held while the head of a key is being sent: nobody else can send for it.
+SELECT id FROM notifications
+WHERE id = $1 AND sent_at IS NULL
+FOR UPDATE SKIP LOCKED;
+
+-- name: ListUnsentForKey :many
+-- Everything unsent under the key of the given notification, oldest first. One
+-- statement, so the alert and its notifications agree with each other.
 SELECT sqlc.embed(n), sqlc.embed(a)
 FROM notifications n
 JOIN alerts a ON a.id = n.alert_id
-WHERE n.sent_at IS NULL AND n.next_attempt_at <= $1
-ORDER BY n.id
-LIMIT $2
-FOR UPDATE OF n SKIP LOCKED;
+WHERE n.sent_at IS NULL AND a.key = (
+    SELECT k.key FROM notifications h JOIN alerts k ON k.id = h.alert_id WHERE h.id = $1
+)
+ORDER BY n.id;
+
+-- name: PostponeNotifications :exec
+UPDATE notifications SET next_attempt_at = @next_attempt_at
+WHERE id = ANY(@ids::bigint[]);
+
+-- name: SkipDueNotifications :execrows
+-- For a server without Telegram.
+UPDATE notifications SET sent_at = @now, skipped = true
+WHERE sent_at IS NULL AND next_attempt_at <= @now;
 
 -- name: MarkNotificationSent :exec
 UPDATE notifications
