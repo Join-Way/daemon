@@ -409,7 +409,7 @@ func (q *Queries) LockVulnData(ctx context.Context) error {
 
 const nextDueVulnAgent = `-- name: NextDueVulnAgent :one
 SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures,
-       vuln_scanned_at, vuln_ecosystem
+       vuln_scanned_at, vuln_ecosystem, vuln_attempted_at, vuln_attempted_rev, vuln_next_scan_at, vuln_error
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
   AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= $1::timestamptz)
@@ -418,16 +418,20 @@ LIMIT 1
 `
 
 type NextDueVulnAgentRow struct {
-	ID            uuid.UUID
-	Hostname      string
-	OsID          *string
-	OsVersionID   *string
-	Kernel        string
-	Packages      []byte
-	VulnInputRev  int64
-	VulnFailures  int32
-	VulnScannedAt *time.Time
-	VulnEcosystem *string
+	ID               uuid.UUID
+	Hostname         string
+	OsID             *string
+	OsVersionID      *string
+	Kernel           string
+	Packages         []byte
+	VulnInputRev     int64
+	VulnFailures     int32
+	VulnScannedAt    *time.Time
+	VulnEcosystem    *string
+	VulnAttemptedAt  *time.Time
+	VulnAttemptedRev *int64
+	VulnNextScanAt   *time.Time
+	VulnError        *string
 }
 
 // A host is due when its inputs changed since the last attempt (or it was
@@ -447,6 +451,10 @@ func (q *Queries) NextDueVulnAgent(ctx context.Context, now time.Time) (NextDueV
 		&i.VulnFailures,
 		&i.VulnScannedAt,
 		&i.VulnEcosystem,
+		&i.VulnAttemptedAt,
+		&i.VulnAttemptedRev,
+		&i.VulnNextScanAt,
+		&i.VulnError,
 	)
 	return i, err
 }
@@ -464,8 +472,7 @@ func (q *Queries) RecordKEVUpdated(ctx context.Context, updatedAt time.Time) err
 const recordVulnScanFailure = `-- name: RecordVulnScanFailure :exec
 UPDATE agents
 SET vuln_attempted_at = $1, vuln_attempted_rev = $2,
-    vuln_next_scan_at = $3, vuln_failures = vuln_failures + 1,
-    vuln_error = $4
+    vuln_next_scan_at = $3, vuln_error = $4
 WHERE id = $5
 `
 
@@ -554,6 +561,34 @@ func (q *Queries) RecountVulnerabilities(ctx context.Context, id *uuid.UUID) err
 	return err
 }
 
+const startVulnScan = `-- name: StartVulnScan :exec
+UPDATE agents
+SET vuln_attempted_at = $1, vuln_attempted_rev = $2,
+    vuln_next_scan_at = $3, vuln_failures = vuln_failures + 1,
+    vuln_error = CASE WHEN vuln_failures > 0 AND vuln_error IS NULL
+                      THEN 'the last scan did not finish' ELSE vuln_error END
+WHERE id = $4
+`
+
+type StartVulnScanParams struct {
+	AttemptedAt  *time.Time
+	AttemptedRev *int64
+	NextScanAt   *time.Time
+	ID           uuid.UUID
+}
+
+// Counts an attempt before it is made. A second attempt in a row that never
+// reported back says so.
+func (q *Queries) StartVulnScan(ctx context.Context, arg StartVulnScanParams) error {
+	_, err := q.db.Exec(ctx, startVulnScan,
+		arg.AttemptedAt,
+		arg.AttemptedRev,
+		arg.NextScanAt,
+		arg.ID,
+	)
+	return err
+}
+
 const touchVulnRecords = `-- name: TouchVulnRecords :exec
 UPDATE vulnerability_records
 SET fetched_at = $1
@@ -593,4 +628,34 @@ func (q *Queries) TryLockVulnScan(ctx context.Context) (bool, error) {
 	var pg_try_advisory_lock bool
 	err := row.Scan(&pg_try_advisory_lock)
 	return pg_try_advisory_lock, err
+}
+
+const undoVulnScanStart = `-- name: UndoVulnScanStart :exec
+UPDATE agents
+SET vuln_attempted_at = $1, vuln_attempted_rev = $2,
+    vuln_next_scan_at = $3, vuln_failures = $4,
+    vuln_error = $5
+WHERE id = $6
+`
+
+type UndoVulnScanStartParams struct {
+	AttemptedAt  *time.Time
+	AttemptedRev *int64
+	NextScanAt   *time.Time
+	Failures     int32
+	Error        *string
+	ID           uuid.UUID
+}
+
+// For a scan the shutting-down server gave up on.
+func (q *Queries) UndoVulnScanStart(ctx context.Context, arg UndoVulnScanStartParams) error {
+	_, err := q.db.Exec(ctx, undoVulnScanStart,
+		arg.AttemptedAt,
+		arg.AttemptedRev,
+		arg.NextScanAt,
+		arg.Failures,
+		arg.Error,
+		arg.ID,
+	)
+	return err
 }

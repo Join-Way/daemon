@@ -17,7 +17,7 @@ SELECT pg_advisory_xact_lock(hashtext('daemon.vuln_data:' || current_schema()));
 -- never attempted), or its next scan time has come. A host without os_id is an
 -- old agent: it cannot be scanned.
 SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vuln_failures,
-       vuln_scanned_at, vuln_ecosystem
+       vuln_scanned_at, vuln_ecosystem, vuln_attempted_at, vuln_attempted_rev, vuln_next_scan_at, vuln_error
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
   AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= @now::timestamptz)
@@ -36,12 +36,29 @@ SET vuln_scanned_at = sqlc.narg('scanned_at'), vuln_attempted_at = @attempted_at
     vuln_kernel_checked = @kernel_checked
 WHERE id = @id;
 
+-- name: StartVulnScan :exec
+-- Counts an attempt before it is made. A second attempt in a row that never
+-- reported back says so.
+UPDATE agents
+SET vuln_attempted_at = @attempted_at, vuln_attempted_rev = @attempted_rev,
+    vuln_next_scan_at = @next_scan_at, vuln_failures = vuln_failures + 1,
+    vuln_error = CASE WHEN vuln_failures > 0 AND vuln_error IS NULL
+                      THEN 'the last scan did not finish' ELSE vuln_error END
+WHERE id = @id;
+
+-- name: UndoVulnScanStart :exec
+-- For a scan the shutting-down server gave up on.
+UPDATE agents
+SET vuln_attempted_at = sqlc.narg('attempted_at'), vuln_attempted_rev = sqlc.narg('attempted_rev'),
+    vuln_next_scan_at = sqlc.narg('next_scan_at'), vuln_failures = @failures,
+    vuln_error = sqlc.narg('error')
+WHERE id = @id;
+
 -- name: RecordVulnScanFailure :exec
 -- The findings and counts of the last success stay.
 UPDATE agents
 SET vuln_attempted_at = @attempted_at, vuln_attempted_rev = @attempted_rev,
-    vuln_next_scan_at = @next_scan_at, vuln_failures = vuln_failures + 1,
-    vuln_error = @error
+    vuln_next_scan_at = @next_scan_at, vuln_error = @error
 WHERE id = @id;
 
 -- name: ListVulnRecordStates :many

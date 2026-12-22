@@ -42,6 +42,8 @@ const (
 	ScanTimeout = 20 * time.Minute
 	// startWindow is how long one run keeps starting further scans.
 	startWindow = 8 * time.Minute
+	// A large rpm server has a few thousand questions.
+	maxTargets = 20_000
 
 	// Records are fetched in parallel, but politely, and saved in chunks so
 	// that a retry continues where a failed scan stopped.
@@ -131,6 +133,17 @@ func (s *Scanner) scanHost(ctx context.Context, host db.NextDueVulnAgentRow) err
 	defer cancel()
 	started := time.Now()
 
+	// Count the attempt before making it: a scan that takes the process down
+	// must not be the first thing the restarted server does again. A success
+	// resets this.
+	now := s.now()
+	next := now.Add(Backoff(int(host.VulnFailures) + 1))
+	if err := db.New(s.Pool).StartVulnScan(ctx, db.StartVulnScanParams{
+		ID: host.ID, AttemptedAt: &now, AttemptedRev: &host.VulnInputRev, NextScanAt: &next,
+	}); err != nil {
+		return err
+	}
+
 	stats, err := s.scan(scanCtx, host)
 	log := s.Log.With("agent", host.ID, "hostname", host.Hostname, "took", time.Since(started).Round(time.Millisecond).String())
 	switch {
@@ -138,7 +151,13 @@ func (s *Scanner) scanHost(ctx context.Context, host db.NextDueVulnAgentRow) err
 		log.Info("vulnerability scan done", "targets", stats.targets, "records_fetched", stats.fetched, "findings", stats.findings)
 		return nil
 	case errors.Is(ctx.Err(), context.Canceled):
-		return ctx.Err() // shutting down: not a failure, the host stays due
+		// Shutting down is not a failure: the host is left as it was, due.
+		undoCtx, cancelUndo := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancelUndo()
+		return errors.Join(ctx.Err(), db.New(s.Pool).UndoVulnScanStart(undoCtx, db.UndoVulnScanStartParams{
+			ID: host.ID, AttemptedAt: host.VulnAttemptedAt, AttemptedRev: host.VulnAttemptedRev,
+			NextScanAt: host.VulnNextScanAt, Failures: host.VulnFailures, Error: host.VulnError,
+		}))
 	}
 
 	log.Warn("vulnerability scan failed", "records_fetched", stats.fetched, "error", err)
@@ -150,8 +169,8 @@ func (s *Scanner) scanHost(ctx context.Context, host db.NextDueVulnAgentRow) err
 	case errors.As(err, &public):
 		msg = checks.ShortError(public)
 	}
-	now := s.now()
-	next := now.Add(Backoff(int(host.VulnFailures) + 1))
+	now = s.now()
+	next = now.Add(Backoff(int(host.VulnFailures) + 1))
 	recordCtx, cancelRecord := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelRecord()
 	return db.New(s.Pool).RecordVulnScanFailure(recordCtx, db.RecordVulnScanFailureParams{
@@ -211,6 +230,9 @@ func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanSt
 	// Nothing to ask about is not the same as nothing found.
 	if len(targets) == 0 {
 		return stats, publicError{errors.New("the host reported no packages to check")}
+	}
+	if len(targets) > maxTargets {
+		return stats, publicError{errors.New("the host reported more packages than can be checked")}
 	}
 	refs, err := s.OSV.QueryBatch(ctx, ecosystem, targets)
 	if err != nil {

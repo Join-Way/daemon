@@ -56,6 +56,13 @@ func TestTargets(t *testing.T) {
 			},
 		},
 		{
+			// Claiming a kernel source does not get another package past the
+			// running kernel filter.
+			name: "debian package posing as a kernel source", ecosystem: "Debian:12", kernel: "6.1.0-59-amd64",
+			packages: []string{"foo 1.0 linux-aws", "bar 2.0 linux", "linux-base 4.9"},
+			want:     []string{"linux-base 4.9 linux-base [linux-base]"},
+		},
+		{
 			name: "debian signed kernel", ecosystem: "Debian:12", kernel: "6.1.0-59-cloud-amd64",
 			packages: []string{
 				"linux-image-6.1.0-59-cloud-amd64 6.1.195-1 linux-signed-amd64 6.1.195+1",

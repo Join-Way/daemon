@@ -175,3 +175,26 @@ func (endless) Read(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// A host that reports enough invented packages must not make the server
+// collect references without end.
+func TestQueryBatchCapsReferences(t *testing.T) {
+	refs := make([]string, 1000)
+	for i := range refs {
+		refs[i] = fmt.Sprintf(`{"id":"CVE-%d"}`, i)
+	}
+	result := fmt.Sprintf(`{"vulns":[%s]}`, strings.Join(refs, ","))
+	c := osvServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var req batchRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		_, _ = fmt.Fprintf(w, `{"results":[%s]}`, strings.TrimSuffix(strings.Repeat(result+",", len(req.Queries)), ","))
+	})
+	if _, err := c.QueryBatch(context.Background(), "Debian:12", targetList(500)); err != nil {
+		t.Fatalf("at the limit: %v", err)
+	}
+	if _, err := c.QueryBatch(context.Background(), "Debian:12", targetList(501)); err == nil {
+		t.Error("over the limit: no error")
+	}
+}

@@ -103,6 +103,22 @@ func isDebKernel(p Package) bool {
 	return strings.HasPrefix(src, "linux-") && debKernelNameRe.MatchString(p.Name)
 }
 
+// isDebKernelSource tells whether OSV's records for a source package are about
+// the kernel: "linux" and its many flavours (linux-aws, linux-hwe-6.8), as
+// opposed to the few other sources whose name starts that way.
+func isDebKernelSource(src string) bool {
+	if src == "linux" {
+		return true
+	}
+	return strings.HasPrefix(src, "linux-") && !debUserlandLinux[src] && !strings.HasPrefix(src, "linux-firmware")
+}
+
+var debUserlandLinux = map[string]bool{
+	"linux-atm": true, "linux-base": true, "linux-ftpd": true, "linux-ftpd-ssl": true,
+	"linux-igd": true, "linux-minidisc": true, "linux-pam": true, "linux-sound-base": true,
+	"linux-user-chroot": true, "linux-wlan-ng": true,
+}
+
 // unsignedSource maps the source of a signed kernel image to the source OSV
 // knows: linux-signed-amd64 (Debian) and linux-signed to linux,
 // linux-signed-hwe-6.8 (Ubuntu) to linux-hwe-6.8.
@@ -135,6 +151,11 @@ func debTargets(b *builder, release string, packages []Package) {
 	for _, p := range packages {
 		if !isDebKernel(p) {
 			src := sourceName(p)
+			// Kernel records are only asked about for kernel packages of
+			// the running kernel, whatever source a package claims.
+			if isDebKernelSource(src) {
+				continue
+			}
 			b.add(src, cmp.Or(p.SourceVersion, p.Version), src, p.Name, false)
 			continue
 		}

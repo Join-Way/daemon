@@ -96,6 +96,14 @@ type osvBatchResponse struct {
 // advisoryRe matches Debian and Ubuntu advisories.
 var advisoryRe = regexp.MustCompile(`^(DSA|DLA|DTSA|USN|LSN)-`)
 
+// maxRefs caps how many matches one call collects. A real host has tens of
+// thousands at most; an agent reporting invented packages could reach hundreds
+// of millions.
+const maxRefs = 500_000
+
+// ErrTooManyRefs is returned when a host's packages match implausibly much.
+var ErrTooManyRefs = errors.New("the reported packages match too many vulnerabilities")
+
 // QueryBatch asks which records affect each target. The result has one entry
 // per target, in the same order. Any failure fails the whole call, so a
 // partial answer is never mistaken for a clean host.
@@ -107,6 +115,7 @@ var advisoryRe = regexp.MustCompile(`^(DSA|DLA|DTSA|USN|LSN)-`)
 // findings.
 func (c *OSVClient) QueryBatch(ctx context.Context, ecosystem string, targets []Target) ([][]VulnRef, error) {
 	out := make([][]VulnRef, len(targets))
+	total := 0
 	seen := make([]map[string]bool, len(targets))
 
 	type pending struct {
@@ -153,6 +162,9 @@ func (c *OSVClient) QueryBatch(ctx context.Context, ecosystem string, targets []
 				for _, v := range r.Vulns {
 					if !vulnIDRe.MatchString(v.ID) || seen[index][v.ID] || (isDeb(ecosystem) && advisoryRe.MatchString(v.ID)) {
 						continue
+					}
+					if total++; total > maxRefs {
+						return nil, ErrTooManyRefs
 					}
 					seen[index][v.ID] = true
 					modified, _ := time.Parse(time.RFC3339Nano, v.Modified) // zero if unreadable
