@@ -40,3 +40,15 @@ WHERE agent_id = $1 AND protocol = $2 AND address = $3 AND port = $4;
 -- name: AcceptPort :execrows
 UPDATE listening_ports SET accepted_at = COALESCE(accepted_at, @accepted_at)
 WHERE agent_id = @agent_id AND protocol = @protocol AND address = @address AND port = @port;
+
+-- name: ListUnexpectedPorts :many
+-- Ports that are open, not expected and have been open since before the
+-- cutoff, by host and by when they opened.
+SELECT agent_id, protocol, address, port, opened_at FROM listening_ports
+WHERE closed_at IS NULL AND accepted_at IS NULL AND opened_at <= @cutoff
+ORDER BY agent_id, opened_at, port, protocol, address;
+
+-- name: ListPortHosts :many
+-- Every host that ever reported its ports.
+SELECT id, hostname, last_seen_at, (ports_error IS NOT NULL)::boolean AS unreadable FROM agents
+WHERE ports_reported_at IS NOT NULL;

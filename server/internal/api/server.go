@@ -320,8 +320,10 @@ func (s *Server) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) 
 		if err := q.DeleteAlertsByKey(ctx, alerts.AgentKeys(id.String())); err != nil {
 			return err
 		}
-		if err := q.DeleteAlertsByPrefix(ctx, alerts.VulnerabilityKeyPrefix(id.String())); err != nil {
-			return err
+		for _, prefix := range []string{alerts.VulnerabilityKeyPrefix(id.String()), alerts.PortsKeyPrefix(id.String())} {
+			if err := q.DeleteAlertsByPrefix(ctx, prefix); err != nil {
+				return err
+			}
 		}
 		n, err := q.DeleteAgent(ctx, id)
 		deleted = n

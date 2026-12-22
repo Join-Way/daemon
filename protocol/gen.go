@@ -77,6 +77,7 @@ const (
 	DiskUsage                AlertOutKind = "disk_usage"
 	DomainExpiring           AlertOutKind = "domain_expiring"
 	ExploitedVulnerabilities AlertOutKind = "exploited_vulnerabilities"
+	NewListeningPorts        AlertOutKind = "new_listening_ports"
 	RebootRequired           AlertOutKind = "reboot_required"
 	SecurityUpdates          AlertOutKind = "security_updates"
 	SiteDown                 AlertOutKind = "site_down"
@@ -94,6 +95,8 @@ func (e AlertOutKind) Valid() bool {
 	case DomainExpiring:
 		return true
 	case ExploitedVulnerabilities:
+		return true
+	case NewListeningPorts:
 		return true
 	case RebootRequired:
 		return true

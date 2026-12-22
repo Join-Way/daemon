@@ -112,6 +112,44 @@ func (q *Queries) ListOpenPorts(ctx context.Context, agentID uuid.UUID) ([]Liste
 	return items, nil
 }
 
+const listPortHosts = `-- name: ListPortHosts :many
+SELECT id, hostname, last_seen_at, (ports_error IS NOT NULL)::boolean AS unreadable FROM agents
+WHERE ports_reported_at IS NOT NULL
+`
+
+type ListPortHostsRow struct {
+	ID         uuid.UUID
+	Hostname   string
+	LastSeenAt *time.Time
+	Unreadable bool
+}
+
+// Every host that ever reported its ports.
+func (q *Queries) ListPortHosts(ctx context.Context) ([]ListPortHostsRow, error) {
+	rows, err := q.db.Query(ctx, listPortHosts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPortHostsRow
+	for rows.Next() {
+		var i ListPortHostsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hostname,
+			&i.LastSeenAt,
+			&i.Unreadable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPortRows = `-- name: ListPortRows :many
 SELECT agent_id, protocol, address, port, first_seen_at, opened_at, closed_at, accepted_at FROM listening_ports WHERE agent_id = $1
 `
@@ -134,6 +172,48 @@ func (q *Queries) ListPortRows(ctx context.Context, agentID uuid.UUID) ([]Listen
 			&i.OpenedAt,
 			&i.ClosedAt,
 			&i.AcceptedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnexpectedPorts = `-- name: ListUnexpectedPorts :many
+SELECT agent_id, protocol, address, port, opened_at FROM listening_ports
+WHERE closed_at IS NULL AND accepted_at IS NULL AND opened_at <= $1
+ORDER BY agent_id, opened_at, port, protocol, address
+`
+
+type ListUnexpectedPortsRow struct {
+	AgentID  uuid.UUID
+	Protocol string
+	Address  string
+	Port     int32
+	OpenedAt time.Time
+}
+
+// Ports that are open, not expected and have been open since before the
+// cutoff, by host and by when they opened.
+func (q *Queries) ListUnexpectedPorts(ctx context.Context, cutoff time.Time) ([]ListUnexpectedPortsRow, error) {
+	rows, err := q.db.Query(ctx, listUnexpectedPorts, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnexpectedPortsRow
+	for rows.Next() {
+		var i ListUnexpectedPortsRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Protocol,
+			&i.Address,
+			&i.Port,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
