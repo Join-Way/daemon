@@ -18,6 +18,9 @@ const RetentionBatch = 10_000
 // refers to is kept.
 const UnusedVulnRecordDays = 90
 
+// ClosedPortDays is how long a port that stopped listening is remembered.
+const ClosedPortDays = 90
+
 // RunRetention deletes rows older than their tier's retention period and
 // returns how many it deleted per table.
 func RunRetention(ctx context.Context, pool *pgxpool.Pool, c config.Config, now time.Time) (map[string]int64, error) {
@@ -46,6 +49,9 @@ func RunRetention(ctx context.Context, pool *pgxpool.Pool, c config.Config, now 
 		{"vulnerability_records", func(cutoff time.Time) (int64, error) {
 			return q.DeleteUnusedVulnRecords(ctx, db.DeleteUnusedVulnRecordsParams{Cutoff: cutoff, Batch: RetentionBatch})
 		}, UnusedVulnRecordDays},
+		{"listening_ports", func(cutoff time.Time) (int64, error) {
+			return q.DeleteClosedPortsBefore(ctx, db.DeleteClosedPortsBeforeParams{Cutoff: cutoff, Batch: RetentionBatch})
+		}, ClosedPortDays},
 	}
 	deleted := map[string]int64{}
 	for _, s := range steps {

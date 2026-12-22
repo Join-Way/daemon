@@ -25,6 +25,7 @@ import (
 	"github.com/join-way/daemon/server/internal/config"
 	"github.com/join-way/daemon/server/internal/db"
 	"github.com/join-way/daemon/server/internal/inventory"
+	"github.com/join-way/daemon/server/internal/ports"
 )
 
 // Server implements StrictServerInterface.
@@ -130,6 +131,14 @@ func (s *Server) Heartbeat(ctx context.Context, req HeartbeatRequestObject) (Hea
 		}
 	}
 
+	var report *ports.Report
+	if body.ListeningPorts != nil {
+		var detail string
+		if report, detail = portsReport(*body.ListeningPorts); detail != "" {
+			return Heartbeat422JSONResponse{InvalidJSONResponse{Detail: detail}}, nil
+		}
+	}
+
 	now := s.now()
 	m := body.Metrics
 	lastMetrics, err := json.Marshal(protocol.LastMetrics{
@@ -147,10 +156,14 @@ func (s *Server) Heartbeat(ctx context.Context, req HeartbeatRequestObject) (Hea
 
 	err = db.InTx(ctx, s.Pool, func(q *db.Queries, _ pgx.Tx) error {
 		h := body.Host
+		var portsReportedAt *time.Time
+		if report != nil {
+			portsReportedAt = &now
+		}
 		if err := q.RecordHeartbeat(ctx, db.RecordHeartbeatParams{
 			ID: agentID, Hostname: h.Hostname, Os: h.Os, Kernel: h.Kernel, Arch: h.Arch, AgentVersion: h.AgentVersion,
 			LastSeenAt: &now, LastMetrics: lastMetrics, Capabilities: capsJSON,
-			OsID: h.OsId, OsVersionID: h.OsVersionId,
+			OsID: h.OsId, OsVersionID: h.OsVersionId, PortsReportedAt: portsReportedAt,
 		}); err != nil {
 			return err
 		}
@@ -161,6 +174,12 @@ func (s *Server) Heartbeat(ctx context.Context, req HeartbeatRequestObject) (Hea
 		}
 		if body.Updates != nil {
 			if err := recordUpdates(ctx, q, agentID, *body.Updates, now); err != nil {
+				return err
+			}
+		}
+		// After RecordHeartbeat, which locks the agent row.
+		if report != nil {
+			if err := ports.Record(ctx, q, agentID, *report, now); err != nil {
 				return err
 			}
 		}

@@ -599,6 +599,26 @@ func TestRetentionDeletesOnlyOldInventoryEvents(t *testing.T) {
 	}
 }
 
+func TestRetentionForgetsOnlyPortsClosedLongAgo(t *testing.T) {
+	e := newTEnv(t)
+	now := time.Now().UTC()
+	agent := e.addAgent("web-1", &now)
+	old, recent := now.AddDate(0, 0, -ClosedPortDays-1), now.AddDate(0, 0, -ClosedPortDays+1)
+	for port, closed := range map[int]*time.Time{1: nil, 2: &old, 3: &recent} {
+		e.exec(`INSERT INTO listening_ports (agent_id, protocol, address, port, first_seen_at, opened_at, closed_at)
+			VALUES ($1, 'tcp', '0.0.0.0', $2, $3, $3, $4)`, agent, port, old, closed)
+	}
+	deleted, err := RunRetention(e.ctx, e.pool, testConfig(), now)
+	if err != nil || deleted["listening_ports"] != 1 {
+		t.Fatalf("%v %v", deleted, err)
+	}
+	var left int
+	_ = e.pool.QueryRow(e.ctx, "SELECT count(*) FROM listening_ports WHERE port <> 2").Scan(&left)
+	if left != 2 {
+		t.Fatalf("%d ports left", left)
+	}
+}
+
 // --- pending updates and reboots ------------------------------------------------------
 
 func (e *tenv) pendingUpdate(agent uuid.UUID, name string, security bool, since time.Time) {

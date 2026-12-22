@@ -162,3 +162,41 @@ func (r iteratorForInsertPackageUpdates) Err() error {
 func (q *Queries) InsertPackageUpdates(ctx context.Context, arg []InsertPackageUpdatesParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"package_updates"}, []string{"agent_id", "name", "arch", "current_version", "candidate_version", "origin", "security", "major", "first_seen_at"}, &iteratorForInsertPackageUpdates{rows: arg})
 }
+
+// iteratorForInsertPorts implements pgx.CopyFromSource.
+type iteratorForInsertPorts struct {
+	rows                 []InsertPortsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertPorts) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertPorts) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].AgentID,
+		r.rows[0].Protocol,
+		r.rows[0].Address,
+		r.rows[0].Port,
+		r.rows[0].FirstSeenAt,
+		r.rows[0].OpenedAt,
+		r.rows[0].AcceptedAt,
+	}, nil
+}
+
+func (r iteratorForInsertPorts) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertPorts(ctx context.Context, arg []InsertPortsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"listening_ports"}, []string{"agent_id", "protocol", "address", "port", "first_seen_at", "opened_at", "accepted_at"}, &iteratorForInsertPorts{rows: arg})
+}
