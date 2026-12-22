@@ -144,34 +144,67 @@ function securityUpdates(
   };
 }
 
-/**
- * One item for every host with vulnerabilities known to be exploited. Other
- * CVEs stay on the server page: the list must stay quiet to be read. A failed
- * scan keeps its earlier findings, so those still count.
- */
-function exploited(agents: AgentSummary[]): AttentionItem | null {
-  const hosts = agents
-    .filter(({ vulnerabilities: v }) => v.status === "ok" || v.status === "error")
-    .map((agent) => ({ agent, count: agent.vulnerabilities.known_exploited }))
-    .filter((h) => h.count > 0)
-    .sort((a, b) => b.count - a.count);
-  const [worst] = hosts;
-  if (!worst) return null;
-  const total = hosts.reduce((sum, h) => sum + h.count, 0);
-  const named = hosts
+type Counted = { agent: AgentSummary; count: number };
+
+/** "web-1 3, web-2 1", worst first. */
+function namedCounts(hosts: Counted[]): string {
+  const sorted = [...hosts].sort((a, b) => b.count - a.count);
+  const named = sorted
     .slice(0, NAMED_HOSTS)
     .map((h) => `${h.agent.hostname} ${h.count}`)
     .join(", ");
-  const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : "";
+  return sorted.length > NAMED_HOSTS ? `${named} and ${sorted.length - NAMED_HOSTS} more` : named;
+}
+
+/**
+ * One item for every host with vulnerabilities known to be exploited. Other
+ * CVEs stay on the server page: the list must stay quiet to be read. It is
+ * critical only when something can be updated; without a fix there is nothing
+ * to run. A failed scan keeps its earlier findings, so those still count.
+ */
+function exploited(agents: AgentSummary[]): AttentionItem | null {
+  const scanned = agents.filter(
+    ({ vulnerabilities: v }) =>
+      (v.status === "ok" || v.status === "error") && v.known_exploited > 0,
+  );
+  const fixable: Counted[] = [];
+  const unfixed: Counted[] = [];
+  for (const agent of scanned) {
+    const { known_exploited, exploited_fixable } = agent.vulnerabilities;
+    if (exploited_fixable > 0) fixable.push({ agent, count: exploited_fixable });
+    const rest = known_exploited - exploited_fixable;
+    if (rest > 0) unfixed.push({ agent, count: rest });
+  }
+  const main = fixable.length > 0 ? fixable : unfixed;
+  const [worst] = [...main].sort((a, b) => b.count - a.count);
+  if (!worst) return null;
+  const sum = (hosts: Counted[]) => hosts.reduce((total, h) => total + h.count, 0);
+  const total = sum(main);
+  const noun = total === 1 ? "vulnerability" : "vulnerabilities";
+  const has = total === 1 ? "has" : "have";
+  const listed = `Listed by CISA as used in real attacks.`;
+  let text: string;
+  if (fixable.length > 0) {
+    const rest = sum(unfixed);
+    const more =
+      rest > 0
+        ? ` ${rest} more ${rest === 1 ? "has" : "have"} no fix yet (${namedCounts(unfixed)}).`
+        : "";
+    text = `${namedCounts(fixable)}. ${listed} Open the server for the update commands.${more}`;
+  } else {
+    text = `${namedCounts(unfixed)}. ${listed} There is nothing to update to yet; open the server to see which packages are affected.`;
+  }
   return {
     key: "exploited_vulnerabilities:fleet",
-    severity: "critical",
-    title: `${total} known exploited ${total === 1 ? "vulnerability" : "vulnerabilities"}`,
+    severity: fixable.length > 0 ? "critical" : "warning",
+    title: `${total} exploited ${noun} ${has} ${fixable.length > 0 ? "a fix" : "no fix yet"}`,
     age: null,
-    text: `${named}${more}. Listed by CISA as used in real attacks. Open the server to see which have a fix.`,
+    text,
     commands: [],
     link: server(worst.agent),
-    agentIds: hosts.map((h) => h.agent.id),
+    agentIds: [...scanned]
+      .sort((a, b) => b.vulnerabilities.known_exploited - a.vulnerabilities.known_exploited)
+      .map((a) => a.id),
   };
 }
 

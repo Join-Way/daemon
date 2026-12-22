@@ -246,7 +246,10 @@ describe("attentionItems", () => {
     ).toEqual([]);
 
     const items = attentionItems(
-      [host("1", { known_exploited: 1 }), host("2", { status: "error", known_exploited: 3 })],
+      [
+        host("1", { known_exploited: 1, exploited_fixable: 1 }),
+        host("2", { status: "error", known_exploited: 5, exploited_fixable: 3 }),
+      ],
       [],
       [makeCheck({ status: "down" })],
       NOW,
@@ -257,10 +260,27 @@ describe("attentionItems", () => {
     ]);
     expect(items[1]).toMatchObject({
       severity: "critical",
-      title: "4 known exploited vulnerabilities",
+      title: "4 exploited vulnerabilities have a fix",
       agentIds: ["2", "1"],
       link: { label: "Open h2" },
+      commands: [],
     });
-    expect(items[1]?.text).toMatch(/^h2 3, h1 1\./);
+    expect(items[1]?.text).toBe(
+      "h2 3, h1 1. Listed by CISA as used in real attacks. Open the server for the update commands. 2 more have no fix yet (h2 2).",
+    );
+  });
+
+  it("warns, without offering an update, when no exploited vulnerability has a fix", () => {
+    const agent = makeAgent({
+      vulnerabilities: { ...makeAgent().vulnerabilities, status: "ok", known_exploited: 1 },
+    });
+    const [item] = attentionItems([agent], [], [], NOW);
+    expect(item).toMatchObject({
+      severity: "warning",
+      title: "1 exploited vulnerability has no fix yet",
+      commands: [],
+    });
+    expect(item?.text).toContain("nothing to update to yet");
+    expect(item?.text).not.toContain("command");
   });
 });
