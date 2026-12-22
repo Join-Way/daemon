@@ -246,3 +246,38 @@ func TestCanceledRunKeepsWhatWasSent(t *testing.T) {
 	e.deliver(tg, start.Add(time.Hour))
 	wantMessages(t, c, "aaa", "bbb")
 }
+
+func TestLateMessageSaysWhenItHappened(t *testing.T) {
+	for _, tc := range []struct {
+		lang  string
+		after time.Duration
+		want  string
+	}{
+		{"en", 10 * time.Minute, ""},
+		{"en", 42 * time.Minute, "Delayed message: this happened 42 min ago, at 2026-12-23 10:00 UTC"},
+		{"ru", 26 * time.Hour, "Сообщение с задержкой: это произошло 26 ч назад, 2026-12-23 10:00 UTC"},
+	} {
+		e := newTEnv(t)
+		c, tg := newChat(t)
+		e.silent(e.addAgent("web-1", nil), start)
+		if _, err := alerts.Deliver(e.ctx, e.pool, tg, tc.lang, start.Add(tc.after), 20, quiet); err != nil {
+			t.Fatal(err)
+		}
+		if tc.want != "" {
+			wantMessages(t, c, tc.want)
+		} else if strings.Contains(c.texts[0], "Delayed") {
+			t.Errorf("on time:\n%s", c.texts[0])
+		}
+	}
+}
+
+func TestLateRecoverySaysWhenItRecovered(t *testing.T) {
+	e := newTEnv(t)
+	c, tg := newChat(t)
+	id := e.addAgent("web-1", nil)
+	e.silent(id, start)
+	e.deliver(tg, start)
+	e.back(id, start.Add(time.Minute))
+	e.deliver(tg, start.Add(time.Hour))
+	wantMessages(t, c, "Server offline", "Server back online|59 min ago, at 2026-12-23 10:01 UTC")
+}

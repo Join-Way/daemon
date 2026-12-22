@@ -10,11 +10,23 @@ import (
 	"github.com/join-way/daemon/server/internal/db"
 )
 
+// lateAfter is how long after an event its message has to say when it happened.
+const lateAfter = 10 * time.Minute
+
 // Texts about the delivery itself. What happened is worded by Render, so a new
-// alert kind needs nothing here.
-var deliveryTexts = map[string]struct{ over, fromTo string }{
-	"en": {over: "Already over", fromTo: "From %s to %s, ended %s ago"},
-	"ru": {over: "Уже прошло", fromTo: "С %s до %s, закончилось %s назад"},
+// alert kind needs nothing here. Times are given as an age and in UTC, which
+// read the same whatever the reader's time zone.
+var deliveryTexts = map[string]struct{ over, fromTo, late string }{
+	"en": {
+		over:   "Already over",
+		fromTo: "From %s to %s, ended %s ago",
+		late:   "Delayed message: this happened %s ago, at %s",
+	},
+	"ru": {
+		over:   "Уже прошло",
+		fromTo: "С %s до %s, закончилось %s назад",
+		late:   "Сообщение с задержкой: это произошло %s назад, %s",
+	},
 }
 
 // compose words the one message that covers the unsent notifications of an
@@ -28,11 +40,19 @@ func compose(m Message, group []db.Notification, lang string, now time.Time) str
 	case last.Event == EventResolved && first.Event == EventOpened && m.ResolvedAt != nil:
 		return missed(m, lang, now)
 	case last.Event == EventResolved:
-		return Render(m, EventResolved, lang)
+		return late(Render(m, EventResolved, lang), lang, last.CreatedAt, now)
 	}
 	// An escalation that was never sent apart from the opening is one opening,
 	// with the severity and details of now.
-	return Render(m, first.Event, lang)
+	return late(Render(m, first.Event, lang), lang, first.CreatedAt, now)
+}
+
+// late adds when the event happened to a message that is sent long after it.
+func late(text, lang string, at, now time.Time) string {
+	if now.Sub(at) <= lateAfter {
+		return text
+	}
+	return text + "\n" + fmt.Sprintf(deliveryTexts[lang].late, duration(at, now, lang), utcTime(at))
 }
 
 // missed is the message for a problem that began and ended before anything
