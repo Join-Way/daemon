@@ -230,7 +230,7 @@ func (e *scanEnv) refreshKEV(want bool) {
 
 func (e *scanEnv) alerts(th alerts.Thresholds) alerts.Counts {
 	e.t.Helper()
-	counts, err := alerts.Evaluate(context.Background(), e.pool, th, time.Now().UTC())
+	counts, err := alerts.Evaluate(context.Background(), e.pool, th, time.Now().UTC(), false)
 	if err != nil {
 		e.t.Fatal(err)
 	}
