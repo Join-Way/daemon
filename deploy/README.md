@@ -34,6 +34,8 @@ This runs the released image `ghcr.io/join-way/daemon-server`. Set
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
 **Upgrade the server before the agents:** the API rejects unknown fields, so
 an agent newer than the server can get 422 on registration and heartbeats.
+Upgrade the agents afterwards: an older agent does not report what
+vulnerability matching needs, and its server stays "not scanned yet".
 While the package is private, run `docker login ghcr.io` first with a token
 that has the `read:packages` scope. To build the image from a checkout instead:
 
@@ -67,6 +69,19 @@ To change one of these, add it to the `environment` of the `server` service:
 | `DAEMON_RETENTION_1H_DAYS` | 730 | 1-hour averages |
 | `DAEMON_RETENTION_CHECK_RESULTS_DAYS` | 30 | results of site checks |
 | `DAEMON_RETENTION_INVENTORY_DAYS` | 365 | package change history |
+
+### Outbound access and vulnerabilities
+
+Besides Telegram and your sites, the server calls two hosts over HTTPS:
+`api.osv.dev` (which installed packages have known vulnerabilities) and
+`www.cisa.gov` (which of them are being exploited). Allow both if a firewall
+limits outbound traffic. The server sends package names, versions and the
+distribution to OSV, nothing that names a host
+([threat model](../docs/threat-model.md)). Set `DAEMON_VULN_SCAN=false` in
+`deploy/.env` to send nothing and check nothing.
+
+A host is scanned when its packages or kernel change and every six hours. The
+first scan of a long-unpatched host can take about ten minutes.
 
 ### HTTPS with Caddy
 
@@ -173,6 +188,7 @@ You get a message when a problem opens and when it is resolved:
 
 | Problem | When |
 |---|---|
+| Exploited vulnerability | a package has a vulnerability on CISA's exploited list and a fix is available; one alert per server and package, with the command |
 | Server offline | no heartbeat for `DAEMON_OFFLINE_AFTER_SECONDS` (90) |
 | Site down | `DAEMON_CHECK_FAILURES_TO_DOWN` (2) failed checks in a row |
 | TLS certificate expiring | `DAEMON_CERT_WARN_DAYS` (14) or fewer left |
