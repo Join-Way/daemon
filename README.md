@@ -163,10 +163,43 @@ Actions to create and approve pull requests**. Without it the `release-please`
 workflow fails with "GitHub Actions is not permitted to create or approve pull
 requests".
 
-Do not open the release pull request by hand from the
-`release-please--branches--main` branch. Without the label and description that
-release-please adds, merging it raises the version but creates no tag and no
-release. If that has happened, for example with version `X.Y.Z`:
+### Opening the release pull request by hand
+
+If the bot cannot open pull requests, a person can do it. release-please
+recognises the pull request by its branch, title, label and description, so all
+of them must match. Without the label and the description, merging raises the
+version but creates no tag and no release.
+
+1. Check that the latest `release-please` run has updated the branch: its last
+   commit, `chore(main): release X.Y.Z`, sits on top of the current `main`.
+2. Write `release-body.md` in this form. Copy the version's section, starting
+   at its `## [X.Y.Z](…)` heading, from `CHANGELOG.md` on that branch:
+
+   ```markdown
+   :robot: I have created a release *beep* *boop*
+   ---
+
+
+   ## [X.Y.Z](https://github.com/Join-Way/daemon/compare/vA.B.C...vX.Y.Z) (YYYY-MM-DD)
+
+   …
+
+   ---
+   This PR was generated with [Release Please](https://github.com/googleapis/release-please). See [documentation](https://github.com/googleapis/release-please#release-please).
+   ```
+3. Open the pull request:
+
+   ```sh
+   gh pr create --base main --head release-please--branches--main \
+       --title "chore(main): release X.Y.Z" \
+       --label "autorelease: pending" --body-file release-body.md
+   ```
+4. Merge nothing else into `main` until this pull request is merged. Then
+   continue with the release steps above.
+
+### A release pull request merged without a tag
+
+This happens when the label or description was missing. For version `X.Y.Z`:
 
 1. Tag the merge commit of that pull request and push the tag. The `release`
    workflow starts on it and makes a draft release:
