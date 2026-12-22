@@ -28,6 +28,7 @@ const KIND_LABEL: Record<AlertOut["kind"], string> = {
   reboot_required: "Reboot required",
   disk_usage: "Disk almost full",
   exploited_vulnerabilities: "Exploited vulnerability",
+  new_listening_ports: "New listening port",
 };
 
 function detailLine(alert: AlertOut): string | null {
@@ -55,6 +56,12 @@ function detailLine(alert: AlertOut): string | null {
     case "exploited_vulnerabilities": {
       const cves = Array.isArray(d.cves) ? d.cves.join(", ") : "";
       return [`${d.package} ${d.installed_version}`, cves].filter(Boolean).join(" · ");
+    }
+    case "new_listening_ports": {
+      const list = Array.isArray(d.ports) ? (d.ports as { protocol: string; port: number }[]) : [];
+      const names = list.map((p) => `${p.protocol} ${p.port}`).join(", ");
+      const more = typeof d.count === "number" ? d.count - list.length : 0;
+      return more > 0 ? `${names} and ${more} more` : names;
     }
     case "agent_offline":
       return null;

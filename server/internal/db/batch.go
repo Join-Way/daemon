@@ -10,12 +10,179 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
 var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
+
+const closePorts = `-- name: ClosePorts :batchexec
+UPDATE listening_ports SET closed_at = $5
+WHERE agent_id = $1 AND protocol = $2 AND address = $3 AND port = $4
+`
+
+type ClosePortsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type ClosePortsParams struct {
+	AgentID  uuid.UUID
+	Protocol string
+	Address  string
+	Port     int32
+	ClosedAt *time.Time
+}
+
+func (q *Queries) ClosePorts(ctx context.Context, arg []ClosePortsParams) *ClosePortsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.AgentID,
+			a.Protocol,
+			a.Address,
+			a.Port,
+			a.ClosedAt,
+		}
+		batch.Queue(closePorts, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &ClosePortsBatchResults{br, len(arg), false}
+}
+
+func (b *ClosePortsBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *ClosePortsBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const deletePorts = `-- name: DeletePorts :batchexec
+DELETE FROM listening_ports
+WHERE agent_id = $1 AND protocol = $2 AND address = $3 AND port = $4
+`
+
+type DeletePortsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type DeletePortsParams struct {
+	AgentID  uuid.UUID
+	Protocol string
+	Address  string
+	Port     int32
+}
+
+func (q *Queries) DeletePorts(ctx context.Context, arg []DeletePortsParams) *DeletePortsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.AgentID,
+			a.Protocol,
+			a.Address,
+			a.Port,
+		}
+		batch.Queue(deletePorts, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &DeletePortsBatchResults{br, len(arg), false}
+}
+
+func (b *DeletePortsBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *DeletePortsBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const reopenPorts = `-- name: ReopenPorts :batchexec
+UPDATE listening_ports SET closed_at = NULL, opened_at = $5
+WHERE agent_id = $1 AND protocol = $2 AND address = $3 AND port = $4
+`
+
+type ReopenPortsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type ReopenPortsParams struct {
+	AgentID  uuid.UUID
+	Protocol string
+	Address  string
+	Port     int32
+	OpenedAt time.Time
+}
+
+func (q *Queries) ReopenPorts(ctx context.Context, arg []ReopenPortsParams) *ReopenPortsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.AgentID,
+			a.Protocol,
+			a.Address,
+			a.Port,
+			a.OpenedAt,
+		}
+		batch.Queue(reopenPorts, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &ReopenPortsBatchResults{br, len(arg), false}
+}
+
+func (b *ReopenPortsBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *ReopenPortsBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
 
 const upsertVulnRecord = `-- name: UpsertVulnRecord :batchexec
 INSERT INTO vulnerability_records (osv_id, ecosystem, package_name, modified, rules_version,

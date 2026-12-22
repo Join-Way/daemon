@@ -44,6 +44,7 @@ const KIND_ORDER = [
   "site_down",
   "exploited_vulnerabilities",
   "kev_not_loaded",
+  "new_listening_ports",
   "disk",
   "cert_expiring",
   "domain_expiring",
@@ -264,6 +265,45 @@ function usage(agent: AgentSummary, diskAlert: AlertOut | undefined, now: number
   return items;
 }
 
+/**
+ * One item per server with new ports on every address or a public one. The
+ * server owns the rule and the delay, so its open alerts decide what is
+ * listed. A silent server keeps its item: its alert stays open.
+ */
+function newPorts(agent: AgentSummary, alerts: AlertOut[], now: number): AttentionItem | null {
+  const own = alerts.filter(
+    (a) =>
+      a.kind === "new_listening_ports" &&
+      a.resolved_at === null &&
+      (a.details as { agent_id?: string }).agent_id === agent.id,
+  );
+  const details = own.map(
+    (a) => a.details as { count?: number; ports?: { protocol: string; port: number }[] },
+  );
+  // An alert counts lines, one per address. A port is counted once here; of the
+  // lines an alert does not list only their number is known.
+  const names = [
+    ...new Set(details.flatMap((d) => (d.ports ?? []).map((p) => `${p.protocol} ${p.port}`))),
+  ];
+  const unlisted = details.reduce((sum, d) => sum + (d.count ?? 0) - (d.ports?.length ?? 0), 0);
+  const total = names.length + unlisted;
+  if (total === 0) return null;
+  const named = names.slice(0, NAMED_HOSTS).join(", ");
+  const rest = total - Math.min(names.length, NAMED_HOSTS);
+  const more = rest > 0 ? ` and ${rest} more` : "";
+  const oldest = own.map((a) => a.opened_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  return {
+    key: `new_listening_ports:${agent.id}`,
+    severity: "warning",
+    title: `${agent.hostname} has ${total} new listening ${total === 1 ? "port" : "ports"}`,
+    age: age(oldest, now),
+    text: `${named}${more}. Find out what opened ${total === 1 ? "it" : "them"}; if it is yours, mark it as expected on the server's page.`,
+    commands: ["sudo ss -lntup"],
+    link: server(agent),
+    agentIds: [agent.id],
+  };
+}
+
 function expiring(alert: AlertOut): AttentionItem | null {
   if (alert.kind !== "cert_expiring" && alert.kind !== "domain_expiring") return null;
   const d = alert.details as { url?: string; days_left?: number };
@@ -330,6 +370,8 @@ export function attentionItems(
       items.push(reboot(agent, open("reboot_required", agent.hostname), now));
     }
     items.push(...usage(agent, open("disk_usage", agent.hostname), now));
+    const listening = newPorts(agent, alerts, now);
+    if (listening) items.push(listening);
   }
   const silent = offline(
     agents.filter((a) => a.status === "offline"),

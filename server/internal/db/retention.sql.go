@@ -29,6 +29,25 @@ func (q *Queries) DeleteCheckResultsBefore(ctx context.Context, arg DeleteCheckR
 	return result.RowsAffected(), nil
 }
 
+const deleteClosedPortsBefore = `-- name: DeleteClosedPortsBefore :execrows
+DELETE FROM listening_ports WHERE ctid IN (
+    SELECT p.ctid FROM listening_ports p WHERE p.closed_at < $1::timestamptz LIMIT $2
+)
+`
+
+type DeleteClosedPortsBeforeParams struct {
+	Cutoff time.Time
+	Batch  int32
+}
+
+func (q *Queries) DeleteClosedPortsBefore(ctx context.Context, arg DeleteClosedPortsBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteClosedPortsBefore, arg.Cutoff, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteHeartbeatsBefore = `-- name: DeleteHeartbeatsBefore :execrows
 
 DELETE FROM heartbeats WHERE ctid IN (

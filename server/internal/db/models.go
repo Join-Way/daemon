@@ -51,6 +51,11 @@ type Agent struct {
 	VulnKnownExploited   int32
 	VulnFixable          int32
 	VulnExploitedFixable int32
+	PortsReportedAt      *time.Time
+	PortsListedAt        *time.Time
+	PortsError           *string
+	PortsTruncated       bool
+	PortsHash            []byte
 }
 
 type AgentFinding struct {
@@ -158,6 +163,17 @@ type KevEntry struct {
 type KevFeed struct {
 	ID        bool
 	UpdatedAt time.Time
+}
+
+type ListeningPort struct {
+	AgentID     uuid.UUID
+	Protocol    string
+	Address     string
+	Port        int32
+	FirstSeenAt time.Time
+	OpenedAt    time.Time
+	ClosedAt    *time.Time
+	AcceptedAt  *time.Time
 }
 
 type Metrics1h struct {

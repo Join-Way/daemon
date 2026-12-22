@@ -74,6 +74,14 @@ if [[ "${E2E_EXPECT_PACKAGES:-}" == "1" ]]; then
 fi
 echo "OK: $agent"
 
+echo "--- the listening ports are listed"
+# Only on Linux can the agent read them; the server's own port must be there.
+if [[ "$(go env GOOS)" == "linux" ]]; then
+  ports="$(curl -fsS -H "Authorization: Bearer $DAEMON_ADMIN_TOKEN" "$server/api/v1/agents/$agent_id/ports")"
+  [[ "$ports" == *'"status":"ok"'* ]] || fail "ports are not reported: $ports"
+  [[ "$ports" == *"\"port\":${port},"* ]] || fail "the server's port is not listed: $ports"
+fi
+
 echo "--- wrong admin token is refused"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${DAEMON_ADMIN_TOKEN}-wrong" "$server/api/v1/agents")"
 [[ "$code" == "401" ]] || { echo "expected 401, got $code"; exit 1; }

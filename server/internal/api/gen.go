@@ -49,6 +49,12 @@ type ServerInterface interface {
 	// ListAgentPackages The latest package inventory of one host, by name.
 	// (GET /api/v1/agents/{agent_id}/packages)
 	ListAgentPackages(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// ListAgentPorts The ports one host listens on.
+	// (GET /api/v1/agents/{agent_id}/ports)
+	ListAgentPorts(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// AcceptAgentPort Mark a port of a host as expected. It stops being new and its alert closes.
+	// (POST /api/v1/agents/{agent_id}/ports/accept)
+	AcceptAgentPort(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
 	// ListAgentVulnerabilities Known vulnerabilities of one host, grouped by source package.
 	// (GET /api/v1/agents/{agent_id}/vulnerabilities)
 	ListAgentVulnerabilities(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
@@ -323,6 +329,58 @@ func (siw *ServerInterfaceWrapper) ListAgentPackages(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAgentPackages(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAgentPorts operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentPorts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentPorts(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptAgentPort operation middleware
+func (siw *ServerInterfaceWrapper) AcceptAgentPort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptAgentPort(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -673,6 +731,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/metrics", wrapper.GetAgentMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/vulnerabilities", wrapper.ListAgentVulnerabilities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/vulnerability-findings", wrapper.ListAgentVulnerabilityFindings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/ports", wrapper.ListAgentPorts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agents/{agent_id}/ports/accept", wrapper.AcceptAgentPort)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks", wrapper.ListChecks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/checks", wrapper.CreateCheck)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{check_id}", wrapper.DeleteCheck)
@@ -1507,6 +1567,193 @@ func (response ListAgentPackages429JSONResponse) VisitListAgentPackagesResponse(
 	return err
 }
 
+type ListAgentPortsRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+}
+
+type ListAgentPortsResponseObject interface {
+	VisitListAgentPortsResponse(w http.ResponseWriter) error
+}
+
+type ListAgentPorts200JSONResponse AgentPorts
+
+func (response ListAgentPorts200JSONResponse) VisitListAgentPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPorts401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAgentPorts401JSONResponse) VisitListAgentPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPorts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListAgentPorts404JSONResponse) VisitListAgentPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPorts422JSONResponse struct{ InvalidJSONResponse }
+
+func (response ListAgentPorts422JSONResponse) VisitListAgentPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentPorts429JSONResponse struct{ TooManyAttemptsJSONResponse }
+
+func (response ListAgentPorts429JSONResponse) VisitListAgentPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptAgentPortRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+	Body    *AcceptAgentPortJSONRequestBody
+}
+
+type AcceptAgentPortResponseObject interface {
+	VisitAcceptAgentPortResponse(w http.ResponseWriter) error
+}
+
+type AcceptAgentPort204Response struct {
+}
+
+func (response AcceptAgentPort204Response) VisitAcceptAgentPortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AcceptAgentPort401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AcceptAgentPort401JSONResponse) VisitAcceptAgentPortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptAgentPort404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AcceptAgentPort404JSONResponse) VisitAcceptAgentPortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptAgentPort422JSONResponse struct{ InvalidJSONResponse }
+
+func (response AcceptAgentPort422JSONResponse) VisitAcceptAgentPortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptAgentPort429JSONResponse struct{ TooManyAttemptsJSONResponse }
+
+func (response AcceptAgentPort429JSONResponse) VisitAcceptAgentPortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAgentVulnerabilitiesRequestObject struct {
 	AgentId openapi_types.UUID `json:"agent_id"`
 }
@@ -2088,6 +2335,12 @@ type StrictServerInterface interface {
 	// ListAgentPackages The latest package inventory of one host, by name.
 	// (GET /api/v1/agents/{agent_id}/packages)
 	ListAgentPackages(ctx context.Context, request ListAgentPackagesRequestObject) (ListAgentPackagesResponseObject, error)
+	// ListAgentPorts The ports one host listens on.
+	// (GET /api/v1/agents/{agent_id}/ports)
+	ListAgentPorts(ctx context.Context, request ListAgentPortsRequestObject) (ListAgentPortsResponseObject, error)
+	// AcceptAgentPort Mark a port of a host as expected. It stops being new and its alert closes.
+	// (POST /api/v1/agents/{agent_id}/ports/accept)
+	AcceptAgentPort(ctx context.Context, request AcceptAgentPortRequestObject) (AcceptAgentPortResponseObject, error)
 	// ListAgentVulnerabilities Known vulnerabilities of one host, grouped by source package.
 	// (GET /api/v1/agents/{agent_id}/vulnerabilities)
 	ListAgentVulnerabilities(ctx context.Context, request ListAgentVulnerabilitiesRequestObject) (ListAgentVulnerabilitiesResponseObject, error)
@@ -2414,6 +2667,65 @@ func (sh *strictHandler) ListAgentPackages(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAgentPackagesResponseObject); ok {
 		if err := validResponse.VisitListAgentPackagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentPorts operation middleware
+func (sh *strictHandler) ListAgentPorts(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request ListAgentPortsRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgentPorts(ctx, request.(ListAgentPortsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentPorts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentPortsResponseObject); ok {
+		if err := validResponse.VisitListAgentPortsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptAgentPort operation middleware
+func (sh *strictHandler) AcceptAgentPort(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request AcceptAgentPortRequestObject
+
+	request.AgentId = agentId
+
+	var body AcceptAgentPortJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptAgentPort(ctx, request.(AcceptAgentPortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptAgentPort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptAgentPortResponseObject); ok {
+		if err := validResponse.VisitAcceptAgentPortResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -158,3 +158,27 @@ func TestVulnerabilityKeyFitsTheColumn(t *testing.T) {
 		t.Errorf("keys %q and %q", a, b)
 	}
 }
+
+func TestNewPortMessages(t *testing.T) {
+	m := Message{Kind: KindNewPorts, Severity: SeverityWarning, Subject: "web-1", Details: []byte(`{"count": 3, "ports": [
+		{"protocol": "tcp", "port": 4444, "address": "", "scope": "any"},
+		{"protocol": "udp", "port": 1900, "address": "203.0.113.5", "scope": "public"}]}`)}
+	en := Render(m, EventOpened, "en")
+	for _, want := range []string{"🟠 <b>New listening port</b>: web-1", "tcp 4444: listens on all addresses",
+		"udp 1900: listens on 203.0.113.5", "+1 more", "mark it as expected"} {
+		if !strings.Contains(en, want) {
+			t.Errorf("en lacks %q:\n%s", want, en)
+		}
+	}
+	// What the firewall lets through is not known.
+	if strings.Contains(en, "internet") {
+		t.Errorf("claims too much:\n%s", en)
+	}
+	ru := Render(m, EventOpened, "ru")
+	if !strings.Contains(ru, "Новый прослушиваемый порт") || !strings.Contains(ru, "слушает на всех адресах") {
+		t.Errorf("ru:\n%s", ru)
+	}
+	if got := Render(m, EventResolved, "ru"); !strings.Contains(got, "✅") || !strings.Contains(got, "tcp 4444") || strings.Contains(got, "отметьте") {
+		t.Errorf("resolved:\n%s", got)
+	}
+}

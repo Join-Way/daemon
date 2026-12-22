@@ -296,3 +296,62 @@ describe("attentionItems", () => {
     expect(item?.text).not.toContain("command");
   });
 });
+
+describe("new listening ports", () => {
+  const alert = (id: number, count: number, ports: number[], opened: string) =>
+    makeAlert({
+      id,
+      kind: "new_listening_ports",
+      opened_at: opened,
+      details: {
+        agent_id: "agent-1",
+        count,
+        ports: ports.map((port) => ({ protocol: "tcp", port, address: "", scope: "any" })),
+      },
+    });
+
+  it("counts a port once when it listens on two addresses", () => {
+    const two = makeAlert({
+      id: 1,
+      kind: "new_listening_ports",
+      details: {
+        agent_id: "agent-1",
+        count: 2,
+        ports: ["203.0.113.5", "2001:db8::5"].map((address) => ({
+          protocol: "tcp",
+          port: 80,
+          address,
+          scope: "public",
+        })),
+      },
+    });
+    const items = attentionItems([makeAgent()], [two], [], NOW);
+    expect(items[0]?.title).toBe("web-1 has 1 new listening port");
+  });
+  it("is one item per server, however many alerts it has", () => {
+    const items = attentionItems(
+      [makeAgent()],
+      [
+        alert(1, 2, [4444, 5555], "2026-12-14T09:00:00Z"),
+        alert(2, 1, [6666], "2026-12-14T11:00:00Z"),
+      ],
+      [],
+      NOW,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.key).toBe("new_listening_ports:agent-1");
+    expect(items[0]?.title).toBe("web-1 has 3 new listening ports");
+    expect(items[0]?.text).toMatch(/^tcp 4444, tcp 5555, tcp 6666\. /);
+    expect(items[0]?.age).toBe("3h");
+  });
+
+  it("is not listed once resolved, or for another server", () => {
+    const resolved = {
+      ...alert(1, 1, [4444], "2026-12-14T09:00:00Z"),
+      resolved_at: "2026-12-14T10:00:00Z",
+    };
+    expect(attentionItems([makeAgent()], [resolved], [], NOW)).toEqual([]);
+    const other = alert(2, 1, [4444], "2026-12-14T09:00:00Z");
+    expect(attentionItems([makeAgent({ id: "agent-2" })], [other], [], NOW)).toEqual([]);
+  });
+});

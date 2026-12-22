@@ -25,3 +25,8 @@ DELETE FROM metrics_1h WHERE ctid IN (
 DELETE FROM inventory_events WHERE ctid IN (
     SELECT e.ctid FROM inventory_events e WHERE e.occurred_at < @cutoff LIMIT @batch
 );
+
+-- name: DeleteClosedPortsBefore :execrows
+DELETE FROM listening_ports WHERE ctid IN (
+    SELECT p.ctid FROM listening_ports p WHERE p.closed_at < @cutoff::timestamptz LIMIT @batch
+);

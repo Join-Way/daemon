@@ -32,6 +32,9 @@ const (
 	// KindExploited is a package with a vulnerability that is being exploited
 	// and can be fixed (ADR-0006).
 	KindExploited = "exploited_vulnerabilities"
+	// KindNewPorts is ports that began to listen and are not expected
+	// (ADR-0007).
+	KindNewPorts = "new_listening_ports"
 
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
@@ -163,6 +166,12 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 		return nil, err
 	}
 	problems = append(problems, diskProblems...)
+
+	newPorts, err := newPortProblems(ctx, q, th, now)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, newPorts...)
 
 	if th.VulnScan {
 		exploited, err := exploitedProblems(ctx, q)
@@ -361,7 +370,7 @@ func diskProblems(ctx context.Context, q *db.Queries, th Thresholds, now time.Ti
 		prev, isOpen := wasOpen[key]
 		if d.LastSeenAt == nil || d.LastSeenAt.Before(cutoff) {
 			if isOpen {
-				problems = append(problems, holdDiskProblem(prev))
+				problems = append(problems, holdProblem(prev))
 			}
 			continue
 		}
@@ -386,13 +395,6 @@ func diskProblems(ctx context.Context, q *db.Queries, th Thresholds, now time.Ti
 		})
 	}
 	return problems, nil
-}
-
-// holdDiskProblem repeats an open alert unchanged.
-func holdDiskProblem(a db.Alert) Problem {
-	var details map[string]any
-	_ = json.Unmarshal(a.Details, &details) // unreadable details are rewritten on the next fresh reading
-	return Problem{Key: a.Key, Kind: a.Kind, Severity: a.Severity, Subject: a.Subject, Details: details}
 }
 
 func diskUsedPct(total, free int64) int {

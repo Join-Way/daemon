@@ -20,6 +20,8 @@ UPDATE agents a
 SET hostname = $2, os = $3, kernel = $4, arch = $5, agent_version = $6,
     last_seen_at = $7, last_metrics = $8, capabilities = $9,
     os_id = sqlc.narg('os_id'), os_version_id = sqlc.narg('os_version_id'),
+    -- Set by a heartbeat with a ports report, in this write rather than its own.
+    ports_reported_at = COALESCE(sqlc.narg('ports_reported_at'), a.ports_reported_at),
     vuln_input_rev = a.vuln_input_rev + CASE
         WHEN (before.kernel, before.os_id, before.os_version_id) IS DISTINCT FROM
              ($4::varchar, sqlc.narg('os_id')::varchar, sqlc.narg('os_version_id')::varchar) THEN 1 ELSE 0 END

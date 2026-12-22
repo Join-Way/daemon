@@ -7,6 +7,27 @@ import (
 	"time"
 )
 
+// Defines values for AgentPortsStatus.
+const (
+	PortsStatusError       AgentPortsStatus = "error"
+	PortsStatusNotReported AgentPortsStatus = "not_reported"
+	PortsStatusOk          AgentPortsStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the AgentPortsStatus enum.
+func (e AgentPortsStatus) Valid() bool {
+	switch e {
+	case PortsStatusError:
+		return true
+	case PortsStatusNotReported:
+		return true
+	case PortsStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentSummaryPackageManager.
 const (
 	Apk AgentSummaryPackageManager = "apk"
@@ -56,6 +77,7 @@ const (
 	DiskUsage                AlertOutKind = "disk_usage"
 	DomainExpiring           AlertOutKind = "domain_expiring"
 	ExploitedVulnerabilities AlertOutKind = "exploited_vulnerabilities"
+	NewListeningPorts        AlertOutKind = "new_listening_ports"
 	RebootRequired           AlertOutKind = "reboot_required"
 	SecurityUpdates          AlertOutKind = "security_updates"
 	SiteDown                 AlertOutKind = "site_down"
@@ -73,6 +95,8 @@ func (e AlertOutKind) Valid() bool {
 	case DomainExpiring:
 		return true
 	case ExploitedVulnerabilities:
+		return true
+	case NewListeningPorts:
 		return true
 	case RebootRequired:
 		return true
@@ -178,6 +202,48 @@ func (e MetricSeriesSource) Valid() bool {
 	case MetricSeriesSourceN5m:
 		return true
 	case MetricSeriesSourceRaw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PortProtocol.
+const (
+	PortProtocolTCP PortProtocol = "tcp"
+	PortProtocolUDP PortProtocol = "udp"
+)
+
+// Valid indicates whether the value is a known member of the PortProtocol enum.
+func (e PortProtocol) Valid() bool {
+	switch e {
+	case PortProtocolTCP:
+		return true
+	case PortProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PortScope.
+const (
+	PortScopeAny      PortScope = "any"
+	PortScopeLoopback PortScope = "loopback"
+	PortScopePrivate  PortScope = "private"
+	PortScopePublic   PortScope = "public"
+)
+
+// Valid indicates whether the value is a known member of the PortScope enum.
+func (e PortScope) Valid() bool {
+	switch e {
+	case PortScopeAny:
+		return true
+	case PortScopeLoopback:
+		return true
+	case PortScopePrivate:
+		return true
+	case PortScopePublic:
 		return true
 	default:
 		return false
@@ -322,6 +388,28 @@ type AgentList struct {
 	OfflineAfterSeconds int            `json:"offline_after_seconds"`
 }
 
+// AgentPorts defines model for AgentPorts.
+type AgentPorts struct {
+	Error *string `json:"error"`
+
+	// Ports Ordered by port, protocol and address.
+	Ports []ListeningPortOut `json:"ports"`
+
+	// ReportedAt Last report.
+	ReportedAt *time.Time `json:"reported_at"`
+
+	// Status not_reported: the agent never sent its ports (it is too old).
+	// error: it cannot read them; the list is the last one it could.
+	Status AgentPortsStatus `json:"status"`
+
+	// Truncated The host has more ports than the list holds.
+	Truncated bool `json:"truncated"`
+}
+
+// AgentPortsStatus not_reported: the agent never sent its ports (it is too old).
+// error: it cannot read them; the list is the last one it could.
+type AgentPortsStatus string
+
 // AgentSummary defines model for AgentSummary.
 type AgentSummary struct {
 	AgentVersion string `json:"agent_version"`
@@ -465,7 +553,13 @@ type HeartbeatRequest struct {
 	// 64 characters.
 	Capabilities *Capabilities `json:"capabilities,omitempty"`
 	Host         HostInfo      `json:"host"`
-	Metrics      Metrics       `json:"metrics"`
+
+	// ListeningPorts The sockets that accept traffic on the host: TCP in the listening state
+	// and unconnected UDP, without UDP ports inside the local port range.
+	// Which process owns a port is not reported. Sent on the first heartbeat,
+	// when the list changed and with each inventory.
+	ListeningPorts *ListeningPortsReport `json:"listening_ports,omitempty"`
+	Metrics        Metrics               `json:"metrics"`
 
 	// Packages Full inventory. Sent on the first heartbeat, then every inventory
 	// interval; omitted otherwise. null is accepted and means the same
@@ -523,6 +617,47 @@ type LastMetrics struct {
 	MemTotalBytes     int64     `json:"mem_total_bytes"`
 	ReceivedAt        time.Time `json:"received_at"`
 	UptimeSeconds     int64     `json:"uptime_seconds"`
+}
+
+// ListeningPort defines model for ListeningPort.
+type ListeningPort struct {
+	// Address Local IP address without a zone, for example "0.0.0.0", "::" or "127.0.0.1".
+	Address  string       `json:"address"`
+	Port     int          `json:"port"`
+	Protocol PortProtocol `json:"protocol"`
+}
+
+// ListeningPortOut defines model for ListeningPortOut.
+type ListeningPortOut struct {
+	Address     string    `json:"address"`
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// IsNew Not in the host's first report and not marked as expected.
+	IsNew    bool         `json:"is_new"`
+	Port     int          `json:"port"`
+	Protocol PortProtocol `json:"protocol"`
+
+	// Scope Judged by the address alone. loopback: this host only. private:
+	// RFC 1918, unique local, link-local, 100.64.0.0/10 and multicast. any:
+	// every address of the host (0.0.0.0 or ::). public: one other address.
+	// The host's firewall is not known.
+	Scope PortScope `json:"scope"`
+}
+
+// ListeningPortsReport The sockets that accept traffic on the host: TCP in the listening state
+// and unconnected UDP, without UDP ports inside the local port range.
+// Which process owns a port is not reported. Sent on the first heartbeat,
+// when the list changed and with each inventory.
+type ListeningPortsReport struct {
+	// Error Why the ports could not be read. ports is then empty and means
+	// "unknown", not "nothing listens".
+	Error *string `json:"error"`
+
+	// Ports Ordered by protocol, port and address.
+	Ports []ListeningPort `json:"ports"`
+
+	// Truncated There were more ports than the list holds.
+	Truncated *bool `json:"truncated,omitempty"`
 }
 
 // MetricPoint One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
@@ -630,6 +765,15 @@ type PackageUpdateOut struct {
 	Origin   string `json:"origin"`
 	Security *bool  `json:"security"`
 }
+
+// PortProtocol defines model for PortProtocol.
+type PortProtocol string
+
+// PortScope Judged by the address alone. loopback: this host only. private:
+// RFC 1918, unique local, link-local, 100.64.0.0/10 and multicast. any:
+// every address of the host (0.0.0.0 or ::). public: one other address.
+// The host's firewall is not known.
+type PortScope string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
@@ -922,6 +1066,9 @@ type HeartbeatJSONRequestBody = HeartbeatRequest
 
 // RegisterAgentJSONRequestBody defines body for RegisterAgent for application/json ContentType.
 type RegisterAgentJSONRequestBody = RegisterRequest
+
+// AcceptAgentPortJSONRequestBody defines body for AcceptAgentPort for application/json ContentType.
+type AcceptAgentPortJSONRequestBody = ListeningPort
 
 // CreateCheckJSONRequestBody defines body for CreateCheck for application/json ContentType.
 type CreateCheckJSONRequestBody = CheckCreate

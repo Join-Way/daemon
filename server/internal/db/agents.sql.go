@@ -297,6 +297,8 @@ UPDATE agents a
 SET hostname = $2, os = $3, kernel = $4, arch = $5, agent_version = $6,
     last_seen_at = $7, last_metrics = $8, capabilities = $9,
     os_id = $10, os_version_id = $11,
+    -- Set by a heartbeat with a ports report, in this write rather than its own.
+    ports_reported_at = COALESCE($12, a.ports_reported_at),
     vuln_input_rev = a.vuln_input_rev + CASE
         WHEN (before.kernel, before.os_id, before.os_version_id) IS DISTINCT FROM
              ($4::varchar, $10::varchar, $11::varchar) THEN 1 ELSE 0 END
@@ -305,17 +307,18 @@ WHERE a.id = before.id
 `
 
 type RecordHeartbeatParams struct {
-	ID           uuid.UUID
-	Hostname     string
-	Os           string
-	Kernel       string
-	Arch         string
-	AgentVersion string
-	LastSeenAt   *time.Time
-	LastMetrics  []byte
-	Capabilities []byte
-	OsID         *string
-	OsVersionID  *string
+	ID              uuid.UUID
+	Hostname        string
+	Os              string
+	Kernel          string
+	Arch            string
+	AgentVersion    string
+	LastSeenAt      *time.Time
+	LastMetrics     []byte
+	Capabilities    []byte
+	OsID            *string
+	OsVersionID     *string
+	PortsReportedAt *time.Time
 }
 
 // The CTE holds the values before the update: a new kernel or OS version makes
@@ -333,6 +336,7 @@ func (q *Queries) RecordHeartbeat(ctx context.Context, arg RecordHeartbeatParams
 		arg.Capabilities,
 		arg.OsID,
 		arg.OsVersionID,
+		arg.PortsReportedAt,
 	)
 	return err
 }

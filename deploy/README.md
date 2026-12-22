@@ -225,6 +225,7 @@ You get a message when a problem opens and when it is resolved:
 | Problem | When |
 |---|---|
 | Exploited vulnerability | a package has a vulnerability on CISA's exploited list and a fix is available; one alert per server and package, with the command |
+| New listening port | a port that was not in the server's first report and is not marked as expected listens on every address or a public one for 10 minutes. Mark it on the server page. Upgrade the server before the agents |
 | Server offline | no heartbeat for `DAEMON_OFFLINE_AFTER_SECONDS` (90) |
 | Site down | `DAEMON_CHECK_FAILURES_TO_DOWN` (2) failed checks in a row |
 | TLS certificate expiring | `DAEMON_CERT_WARN_DAYS` (14) or fewer left |

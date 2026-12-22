@@ -30,6 +30,8 @@ var titles = map[string]map[titleKey]string{
 		{KindDiskUsage, "resolved"}:      "Disk space recovered",
 		{KindExploited, "open"}:          "Exploited vulnerability",
 		{KindExploited, "resolved"}:      "Exploited vulnerability no longer open",
+		{KindNewPorts, "open"}:           "New listening port",
+		{KindNewPorts, "resolved"}:       "New listening port closed or marked as expected",
 	},
 	"ru": {
 		{KindAgentOffline, "open"}:       "Сервер не на связи",
@@ -48,6 +50,8 @@ var titles = map[string]map[titleKey]string{
 		{KindDiskUsage, "resolved"}:      "Место на диске в норме",
 		{KindExploited, "open"}:          "Эксплуатируемая уязвимость",
 		{KindExploited, "resolved"}:      "Эксплуатируемая уязвимость больше не числится",
+		{KindNewPorts, "open"}:           "Новый прослушиваемый порт",
+		{KindNewPorts, "resolved"}:       "Новый порт закрыт или отмечен как ожидаемый",
 	},
 }
 
@@ -57,12 +61,16 @@ var labels = map[string]map[string]string{
 		"packages": "Packages", "pending_since": "Pending since", "reasons": "Because of", "more": "more",
 		"used": "Used", "of": "of",
 		"package": "Package", "fix": "Fix", "reboot": "Reboot afterwards: the new kernel is used only then.",
+		"all_addresses": "listens on all addresses", "on_address": "listens on %s",
+		"expect": "If it is yours, mark it as expected on the server's page.",
 	},
 	"ru": {
 		"last_seen": "Последний heartbeat", "error": "Ошибка", "expires": "Истекает", "duration": "Длилось",
 		"packages": "Пакеты", "pending_since": "Ждёт с", "reasons": "Из-за", "more": "ещё",
 		"used": "Занято", "of": "из",
 		"package": "Пакет", "fix": "Как исправить", "reboot": "Затем перезагрузите сервер: новое ядро заработает только после этого.",
+		"all_addresses": "слушает на всех адресах", "on_address": "слушает на %s",
+		"expect": "Если это ваш сервис, отметьте порт как ожидаемый на странице сервера.",
 	},
 }
 
@@ -107,6 +115,9 @@ func Render(m Message, event, lang string) string {
 		version, _ := d["installed_version"].(string)
 		lines = append(lines, fmt.Sprintf("%s: %s %s", l["package"], html.EscapeString(pkg), html.EscapeString(version)))
 	}
+	if m.Kind == KindNewPorts {
+		lines = append(lines, portLines(d, l)...)
+	}
 	if state == "open" {
 		switch m.Kind {
 		case KindAgentOffline:
@@ -136,6 +147,8 @@ func Render(m Message, event, lang string) string {
 			if reboot, _ := d["reboot"].(bool); reboot {
 				lines = append(lines, l["reboot"])
 			}
+		case KindNewPorts:
+			lines = append(lines, l["expect"])
 		case KindDiskUsage:
 			usedPct, _ := d["used_pct"].(float64)
 			line := fmt.Sprintf("%s: %.0f%%", l["used"], usedPct)
@@ -148,6 +161,29 @@ func Render(m Message, event, lang string) string {
 		lines = append(lines, fmt.Sprintf("%s: %s", l["duration"], duration(m.OpenedAt, *m.ResolvedAt, lang)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// portLines is one line per port of a new port alert. It says where the port
+// listens and never that it is open to the internet: the firewall of the host
+// is not known.
+func portLines(d map[string]any, l map[string]string) []string {
+	list, _ := d["ports"].([]any)
+	var out []string
+	for _, item := range list {
+		p, _ := item.(map[string]any)
+		protocol, _ := p["protocol"].(string)
+		number, _ := p["port"].(float64)
+		where := l["all_addresses"]
+		if address, _ := p["address"].(string); address != "" {
+			where = fmt.Sprintf(l["on_address"], html.EscapeString(address))
+		}
+		out = append(out, fmt.Sprintf("%s %.0f: %s", html.EscapeString(protocol), number, where))
+	}
+	count, _ := d["count"].(float64)
+	if rest := int(count) - len(out); rest > 0 {
+		out = append(out, fmt.Sprintf("+%d %s", rest, l["more"]))
+	}
+	return out
 }
 
 // nameList prints up to five names from a JSON list, escaped, and how many
