@@ -9,6 +9,11 @@ export type CheckCreate = Schemas["CheckCreate"];
 export type AlertOut = Schemas["AlertOut"];
 export type AlertList = Schemas["AlertList"];
 export type AgentDetail = Schemas["AgentDetail"];
+export type AgentPorts = Schemas["AgentPorts"];
+export type ListeningPort = Schemas["ListeningPort"];
+export type ListeningPortOut = Schemas["ListeningPortOut"];
+export type PortProtocol = Schemas["PortProtocol"];
+export type PortScope = Schemas["PortScope"];
 export type UpdateStatus = Schemas["UpdateStatus"];
 export type PackageUpdateOut = Schemas["PackageUpdateOut"];
 export type PackageList = Schemas["PackageList"];
@@ -88,6 +93,10 @@ export const api = {
     request<AgentList>(token, "GET", "/api/v1/agents", undefined, signal),
   agent: (token: string, id: string, signal?: AbortSignal) =>
     request<AgentDetail>(token, "GET", `/api/v1/agents/${id}`, undefined, signal),
+  agentPorts: (token: string, id: string, signal?: AbortSignal) =>
+    request<AgentPorts>(token, "GET", `/api/v1/agents/${id}/ports`, undefined, signal),
+  acceptPort: (token: string, id: string, port: ListeningPort) =>
+    request<void>(token, "POST", `/api/v1/agents/${id}/ports/accept`, port),
   agentPackages: (token: string, id: string, signal?: AbortSignal) =>
     request<PackageList>(token, "GET", `/api/v1/agents/${id}/packages`, undefined, signal),
   agentVulnerabilities: (token: string, id: string, signal?: AbortSignal) =>
