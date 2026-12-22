@@ -31,3 +31,8 @@ sql:
               import: time
               type: Time
               pointer: true
+          # sqlc cannot type the CASE in the view.
+          - column: agent_findings.fixed_version
+            go_type:
+              type: string
+              pointer: true

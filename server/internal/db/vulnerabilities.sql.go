@@ -38,13 +38,11 @@ func (q *Queries) ApplyKEV(ctx context.Context) (int64, error) {
 
 const countAgentFindings = `-- name: CountAgentFindings :one
 SELECT count(*)
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = $1
-  AND ($2::text IS NULL OR v.source_name = $2::text)
-  AND (NOT $3::boolean OR r.fixed_version IS NOT NULL)
-  AND (NOT $4::boolean OR r.known_exploited)
+FROM agent_findings
+WHERE agent_id = $1
+  AND ($2::text IS NULL OR source_name = $2::text)
+  AND (NOT $3::boolean OR fixed_version IS NOT NULL)
+  AND (NOT $4::boolean OR known_exploited)
 `
 
 type CountAgentFindingsParams struct {
@@ -127,6 +125,7 @@ type InsertAgentVulnerabilitiesParams struct {
 	InstalledVersion string
 	Packages         []string
 	FirstSeenAt      time.Time
+	FixUnreachable   bool
 }
 
 type InsertKEVEntriesParams struct {
@@ -137,18 +136,15 @@ type InsertKEVEntriesParams struct {
 }
 
 const listAgentFindings = `-- name: ListAgentFindings :many
-SELECT v.osv_id, v.source_name, v.installed_version, v.packages, v.first_seen_at,
-       r.cve_ids, r.summary, r.severity, r.cvss_score, r.fixed_version, r.known_exploited, r.kev_added_at
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = $1
-  AND ($2::text IS NULL OR v.source_name = $2::text)
-  AND (NOT $3::boolean OR r.fixed_version IS NOT NULL)
-  AND (NOT $4::boolean OR r.known_exploited)
-ORDER BY r.known_exploited DESC,
-    CASE r.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
-    r.cvss_score DESC NULLS LAST, v.osv_id, v.source_name
+SELECT agent_id, source_name, osv_id, installed_version, packages, first_seen_at, cve_ids, summary, severity, cvss_score, fixed_version, known_exploited, kev_added_at
+FROM agent_findings
+WHERE agent_id = $1
+  AND ($2::text IS NULL OR source_name = $2::text)
+  AND (NOT $3::boolean OR fixed_version IS NOT NULL)
+  AND (NOT $4::boolean OR known_exploited)
+ORDER BY known_exploited DESC,
+    CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+    cvss_score DESC NULLS LAST, osv_id, source_name
 LIMIT $6 OFFSET $5
 `
 
@@ -161,22 +157,7 @@ type ListAgentFindingsParams struct {
 	PageLimit     int32
 }
 
-type ListAgentFindingsRow struct {
-	OsvID            string
-	SourceName       string
-	InstalledVersion string
-	Packages         []string
-	FirstSeenAt      time.Time
-	CveIds           []string
-	Summary          string
-	Severity         string
-	CvssScore        *float64
-	FixedVersion     *string
-	KnownExploited   bool
-	KevAddedAt       *time.Time
-}
-
-func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsParams) ([]ListAgentFindingsRow, error) {
+func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsParams) ([]AgentFinding, error) {
 	rows, err := q.db.Query(ctx, listAgentFindings,
 		arg.AgentID,
 		arg.SourceName,
@@ -189,12 +170,13 @@ func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsPa
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAgentFindingsRow
+	var items []AgentFinding
 	for rows.Next() {
-		var i ListAgentFindingsRow
+		var i AgentFinding
 		if err := rows.Scan(
-			&i.OsvID,
+			&i.AgentID,
 			&i.SourceName,
+			&i.OsvID,
 			&i.InstalledVersion,
 			&i.Packages,
 			&i.FirstSeenAt,
@@ -247,14 +229,12 @@ func (q *Queries) ListAgentFirstSeen(ctx context.Context, agentID uuid.UUID) ([]
 }
 
 const listExploitedFixable = `-- name: ListExploitedFixable :many
-SELECT a.id AS agent_id, a.hostname, a.os_id, v.source_name, v.installed_version, v.packages,
-       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(r.cve_ids) ORDER BY k.cve)::text[] AS cves
-FROM agent_vulnerabilities v
-JOIN agents a ON a.id = v.agent_id
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE r.known_exploited AND r.fixed_version IS NOT NULL
-ORDER BY a.id, v.source_name, v.osv_id
+SELECT a.id AS agent_id, a.hostname, a.os_id, f.source_name, f.installed_version, f.packages,
+       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(f.cve_ids) ORDER BY k.cve)::text[] AS cves
+FROM agent_findings f
+JOIN agents a ON a.id = f.agent_id
+WHERE f.known_exploited AND f.fixed_version IS NOT NULL
+ORDER BY a.id, f.source_name, f.osv_id
 `
 
 type ListExploitedFixableRow struct {
@@ -298,12 +278,10 @@ func (q *Queries) ListExploitedFixable(ctx context.Context) ([]ListExploitedFixa
 }
 
 const listPackageFindings = `-- name: ListPackageFindings :many
-SELECT v.source_name, v.installed_version, v.packages, r.severity, r.known_exploited,
-       (r.fixed_version IS NOT NULL)::boolean AS fixable
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = $1
+SELECT source_name, installed_version, packages, severity, known_exploited,
+       (fixed_version IS NOT NULL)::boolean AS fixable
+FROM agent_findings
+WHERE agent_id = $1
 `
 
 type ListPackageFindingsRow struct {
@@ -536,17 +514,14 @@ UPDATE agents a SET
     vuln_exploited_fixable = c.exploited_fixable
 FROM (
     SELECT g.id,
-           count(r.osv_id)::integer AS total,
-           (count(*) FILTER (WHERE r.severity = 'critical'))::integer AS critical,
-           (count(*) FILTER (WHERE r.severity = 'high'))::integer AS high,
-           (count(*) FILTER (WHERE r.known_exploited))::integer AS known_exploited,
-           (count(*) FILTER (WHERE r.fixed_version IS NOT NULL))::integer AS fixable,
-           (count(*) FILTER (WHERE r.known_exploited AND r.fixed_version IS NOT NULL))::integer AS exploited_fixable
+           count(f.osv_id)::integer AS total,
+           (count(*) FILTER (WHERE f.severity = 'critical'))::integer AS critical,
+           (count(*) FILTER (WHERE f.severity = 'high'))::integer AS high,
+           (count(*) FILTER (WHERE f.known_exploited))::integer AS known_exploited,
+           (count(*) FILTER (WHERE f.fixed_version IS NOT NULL))::integer AS fixable,
+           (count(*) FILTER (WHERE f.known_exploited AND f.fixed_version IS NOT NULL))::integer AS exploited_fixable
     FROM agents g
-    LEFT JOIN (agent_vulnerabilities v
-        JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-            AND r.package_name = v.package_name AND NOT r.dropped
-    ) ON v.agent_id = g.id
+    LEFT JOIN agent_findings f ON f.agent_id = g.id
     WHERE $1::uuid IS NULL OR g.id = $1::uuid
     GROUP BY g.id
 ) c

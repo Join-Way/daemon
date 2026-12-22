@@ -744,7 +744,7 @@ type Vulnerability struct {
 	CvssScore   *float64  `json:"cvss_score"`
 	FirstSeenAt time.Time `json:"first_seen_at"`
 
-	// FixedVersion null means there is no fix yet.
+	// FixedVersion null means there is no fix yet, or only in another RPM module stream than the installed one.
 	FixedVersion *string `json:"fixed_version"`
 
 	// Id OSV id.

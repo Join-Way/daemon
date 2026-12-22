@@ -52,6 +52,22 @@ type Agent struct {
 	VulnExploitedFixable int32
 }
 
+type AgentFinding struct {
+	AgentID          uuid.UUID
+	SourceName       string
+	OsvID            string
+	InstalledVersion string
+	Packages         []string
+	FirstSeenAt      time.Time
+	CveIds           []string
+	Summary          string
+	Severity         string
+	CvssScore        *float64
+	FixedVersion     *string
+	KnownExploited   bool
+	KevAddedAt       *time.Time
+}
+
 type AgentVulnerability struct {
 	AgentID          uuid.UUID
 	SourceName       string
@@ -60,6 +76,7 @@ type AgentVulnerability struct {
 	PackageName      string
 	InstalledVersion string
 	Packages         []string
+	FixUnreachable   bool
 	FirstSeenAt      time.Time
 }
 

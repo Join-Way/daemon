@@ -734,7 +734,10 @@ components:
         cvss_score: { type: number, format: double, nullable: true }
         source_name: { type: string }
         installed_version: { type: string }
-        fixed_version: { type: string, nullable: true, description: null means there is no fix yet. }
+        fixed_version:
+          type: string
+          nullable: true
+          description: null means there is no fix yet, or only in another RPM module stream than the installed one.
         packages:
           type: array
           description: Installed binary packages affected.

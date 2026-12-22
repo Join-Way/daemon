@@ -76,8 +76,8 @@ DELETE FROM agent_vulnerabilities WHERE agent_id = $1;
 
 -- name: InsertAgentVulnerabilities :copyfrom
 INSERT INTO agent_vulnerabilities (agent_id, source_name, osv_id, ecosystem, package_name,
-                                   installed_version, packages, first_seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+                                   installed_version, packages, first_seen_at, fix_unreachable)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: RecountVulnerabilities :exec
 -- Rewrites the stored counts of one host, or of every host when id is NULL.
@@ -90,17 +90,14 @@ UPDATE agents a SET
     vuln_exploited_fixable = c.exploited_fixable
 FROM (
     SELECT g.id,
-           count(r.osv_id)::integer AS total,
-           (count(*) FILTER (WHERE r.severity = 'critical'))::integer AS critical,
-           (count(*) FILTER (WHERE r.severity = 'high'))::integer AS high,
-           (count(*) FILTER (WHERE r.known_exploited))::integer AS known_exploited,
-           (count(*) FILTER (WHERE r.fixed_version IS NOT NULL))::integer AS fixable,
-           (count(*) FILTER (WHERE r.known_exploited AND r.fixed_version IS NOT NULL))::integer AS exploited_fixable
+           count(f.osv_id)::integer AS total,
+           (count(*) FILTER (WHERE f.severity = 'critical'))::integer AS critical,
+           (count(*) FILTER (WHERE f.severity = 'high'))::integer AS high,
+           (count(*) FILTER (WHERE f.known_exploited))::integer AS known_exploited,
+           (count(*) FILTER (WHERE f.fixed_version IS NOT NULL))::integer AS fixable,
+           (count(*) FILTER (WHERE f.known_exploited AND f.fixed_version IS NOT NULL))::integer AS exploited_fixable
     FROM agents g
-    LEFT JOIN (agent_vulnerabilities v
-        JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-            AND r.package_name = v.package_name AND NOT r.dropped
-    ) ON v.agent_id = g.id
+    LEFT JOIN agent_findings f ON f.agent_id = g.id
     WHERE sqlc.narg('id')::uuid IS NULL OR g.id = sqlc.narg('id')::uuid
     GROUP BY g.id
 ) c
@@ -108,49 +105,40 @@ WHERE a.id = c.id;
 
 -- name: ListPackageFindings :many
 -- Every finding of a host, the little that grouping by source package needs.
-SELECT v.source_name, v.installed_version, v.packages, r.severity, r.known_exploited,
-       (r.fixed_version IS NOT NULL)::boolean AS fixable
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = $1;
+SELECT source_name, installed_version, packages, severity, known_exploited,
+       (fixed_version IS NOT NULL)::boolean AS fixable
+FROM agent_findings
+WHERE agent_id = $1;
 
 -- name: CountAgentFindings :one
 SELECT count(*)
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = @agent_id
-  AND (sqlc.narg('source_name')::text IS NULL OR v.source_name = sqlc.narg('source_name')::text)
-  AND (NOT @fixable_only::boolean OR r.fixed_version IS NOT NULL)
-  AND (NOT @exploited_only::boolean OR r.known_exploited);
+FROM agent_findings
+WHERE agent_id = @agent_id
+  AND (sqlc.narg('source_name')::text IS NULL OR source_name = sqlc.narg('source_name')::text)
+  AND (NOT @fixable_only::boolean OR fixed_version IS NOT NULL)
+  AND (NOT @exploited_only::boolean OR known_exploited);
 
 -- name: ListAgentFindings :many
-SELECT v.osv_id, v.source_name, v.installed_version, v.packages, v.first_seen_at,
-       r.cve_ids, r.summary, r.severity, r.cvss_score, r.fixed_version, r.known_exploited, r.kev_added_at
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE v.agent_id = @agent_id
-  AND (sqlc.narg('source_name')::text IS NULL OR v.source_name = sqlc.narg('source_name')::text)
-  AND (NOT @fixable_only::boolean OR r.fixed_version IS NOT NULL)
-  AND (NOT @exploited_only::boolean OR r.known_exploited)
-ORDER BY r.known_exploited DESC,
-    CASE r.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
-    r.cvss_score DESC NULLS LAST, v.osv_id, v.source_name
+SELECT *
+FROM agent_findings
+WHERE agent_id = @agent_id
+  AND (sqlc.narg('source_name')::text IS NULL OR source_name = sqlc.narg('source_name')::text)
+  AND (NOT @fixable_only::boolean OR fixed_version IS NOT NULL)
+  AND (NOT @exploited_only::boolean OR known_exploited)
+ORDER BY known_exploited DESC,
+    CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+    cvss_score DESC NULLS LAST, osv_id, source_name
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: ListExploitedFixable :many
 -- The findings that alert: known exploited and with a fix. cves are only the
 -- ids that are in the catalog.
-SELECT a.id AS agent_id, a.hostname, a.os_id, v.source_name, v.installed_version, v.packages,
-       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(r.cve_ids) ORDER BY k.cve)::text[] AS cves
-FROM agent_vulnerabilities v
-JOIN agents a ON a.id = v.agent_id
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped
-WHERE r.known_exploited AND r.fixed_version IS NOT NULL
-ORDER BY a.id, v.source_name, v.osv_id;
+SELECT a.id AS agent_id, a.hostname, a.os_id, f.source_name, f.installed_version, f.packages,
+       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(f.cve_ids) ORDER BY k.cve)::text[] AS cves
+FROM agent_findings f
+JOIN agents a ON a.id = f.agent_id
+WHERE f.known_exploited AND f.fixed_version IS NOT NULL
+ORDER BY a.id, f.source_name, f.osv_id;
 
 -- name: DeleteUnusedVulnRecords :execrows
 DELETE FROM vulnerability_records WHERE ctid IN (

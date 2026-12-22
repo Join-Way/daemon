@@ -28,4 +28,4 @@ type Package struct {
 // RulesVersion is the version of the way records are interpreted. Bump it when
 // Interpret changes: cached interpretations with another version are fetched
 // and read again.
-const RulesVersion = 1
+const RulesVersion = 2

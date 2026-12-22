@@ -164,7 +164,10 @@ type scanStats struct{ targets, fetched, findings int }
 // recordKey is a cached record within one ecosystem.
 type recordKey struct{ id, name string }
 
-type recordState struct{ dropped, fixable bool }
+type recordState struct {
+	dropped bool
+	fixed   string // empty: no fix
+}
 
 func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanStats, error) {
 	var stats scanStats
@@ -218,7 +221,7 @@ func (s *Scanner) scan(ctx context.Context, host db.NextDueVulnAgentRow) (scanSt
 	if err != nil {
 		return stats, err
 	}
-	rows := findings(host.ID, ecosystem, targets, refs, states)
+	rows := findings(host.ID, ecosystem, targets, refs, states, sourceVersions(ecosystem, packages))
 	stats.findings = len(rows)
 	return stats, s.replace(ctx, host, outcome{ecosystem: ecosystem, rows: rows})
 }
@@ -276,7 +279,7 @@ func (s *Scanner) refresh(ctx context.Context, ecosystem string, targets []vulns
 		if !names[c.OsvID][c.PackageName] {
 			continue
 		}
-		states[k] = recordState{dropped: c.Dropped, fixable: c.FixedVersion != nil}
+		states[k] = recordState{dropped: c.Dropped, fixed: deref(c.FixedVersion)}
 		current[k] = c.RulesVersion == vulns.RulesVersion && !modified[c.OsvID].After(c.Modified)
 	}
 
@@ -368,7 +371,7 @@ func (s *Scanner) fetch(ctx context.Context, ecosystem string, wanted []want, st
 		fetched++
 		for _, name := range r.want.names {
 			row := interpret(r.vuln, ecosystem, name, r.want.modified, s.now())
-			states[recordKey{r.want.id, name}] = recordState{dropped: row.Dropped, fixable: row.FixedVersion != nil}
+			states[recordKey{r.want.id, name}] = recordState{dropped: row.Dropped, fixed: deref(row.FixedVersion)}
 			chunk = append(chunk, row)
 		}
 		if len(chunk) >= saveChunk {
@@ -425,27 +428,51 @@ func (s *Scanner) saveRecords(ctx context.Context, rows []db.UpsertVulnRecordPar
 	})
 }
 
+// sourceVersions gives, for the binary packages of an rpm host that are not
+// built with their source's own version (npm in nodejs), that version.
+func sourceVersions(ecosystem string, packages []vulns.Package) map[string]string {
+	out := map[string]string{}
+	if !vulns.HasModules(ecosystem) {
+		return out
+	}
+	for _, p := range packages {
+		if p.SourceVersion != "" {
+			out[p.Name] = p.SourceVersion
+		}
+	}
+	return out
+}
+
 // findings turns the matches into one row per source package and record.
+//
+// A fix in another module stream is not reachable. A binary with a version of
+// its own (npm) says nothing about the stream, so a target of the source's
+// version decides when there is one.
 func findings(agentID uuid.UUID, ecosystem string, targets []vulns.Target, refs [][]vulns.VulnRef,
-	states map[recordKey]recordState,
+	states map[recordKey]recordState, ownVersion map[string]string,
 ) []db.InsertAgentVulnerabilitiesParams {
 	type match struct {
-		row      db.InsertAgentVulnerabilitiesParams
-		fixable  bool
-		bySource bool // installed_version is the one asked about for the source
+		row              db.InsertAgentVulnerabilitiesParams
+		fixable, primary bool
+		bySource         bool // installed_version is the one asked about for the source
 	}
+	modules := vulns.HasModules(ecosystem)
 	bySource := map[string][]vulns.Finding{}
 	matches := map[[2]string]*match{}
 	for i, t := range targets {
+		primary := t.Name == t.Source || slices.ContainsFunc(t.Binaries, func(b string) bool { return ownVersion[b] == "" })
 		for _, ref := range refs[i] {
 			state, ok := states[recordKey{ref.ID, t.Name}]
 			if !ok {
 				continue // OSV does not have the record
 			}
 			finding := vulns.Finding{ID: ref.ID, Drop: state.dropped}
-			if state.fixable {
-				finding.FixedVersion = new(string)
+			unreachable := false
+			if state.fixed != "" {
+				finding.FixedVersion = &state.fixed
+				unreachable = modules && vulns.OtherStream(t.Source, t.Version, state.fixed)
 			}
+			fixable := state.fixed != "" && !unreachable
 			bySource[t.Source] = append(bySource[t.Source], finding)
 
 			key := [2]string{t.Source, ref.ID}
@@ -453,13 +480,17 @@ func findings(agentID uuid.UUID, ecosystem string, targets []vulns.Target, refs 
 			if m == nil {
 				m = &match{row: db.InsertAgentVulnerabilitiesParams{
 					AgentID: agentID, SourceName: t.Source, OsvID: ref.ID, Ecosystem: ecosystem,
-					PackageName: t.Name, InstalledVersion: t.Version,
-				}, fixable: state.fixable, bySource: t.Name == t.Source}
+					PackageName: t.Name, InstalledVersion: t.Version, FixUnreachable: unreachable,
+				}, fixable: fixable, primary: primary, bySource: t.Name == t.Source}
 				matches[key] = m
 			} else {
-				// Link the record that names a fix.
-				if state.fixable && !m.fixable {
-					m.row.PackageName, m.fixable = t.Name, true
+				// Link the record that names a fix, judged by a primary target.
+				switch {
+				case primary && !m.primary && state.fixed != "":
+					m.row.PackageName, m.row.FixUnreachable = t.Name, unreachable
+					m.fixable, m.primary = fixable, true
+				case fixable && !m.fixable && primary == m.primary:
+					m.row.PackageName, m.row.FixUnreachable, m.fixable = t.Name, false, true
 				}
 				if t.Name == t.Source && !m.bySource {
 					m.row.InstalledVersion, m.bySource = t.Version, true
@@ -484,6 +515,13 @@ func findings(agentID uuid.UUID, ecosystem string, targets []vulns.Target, refs 
 		}
 	}
 	return rows
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // outcome is what a successful attempt leaves behind. ecosystem is the one the

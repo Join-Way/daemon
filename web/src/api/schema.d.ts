@@ -549,7 +549,7 @@ export interface components {
             cvss_score: number | null;
             source_name: string;
             installed_version: string;
-            /** @description null means there is no fix yet. */
+            /** @description null means there is no fix yet, or only in another RPM module stream than the installed one. */
             fixed_version: string | null;
             /** @description Installed binary packages affected. */
             packages: string[];
