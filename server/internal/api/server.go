@@ -150,6 +150,7 @@ func (s *Server) Heartbeat(ctx context.Context, req HeartbeatRequestObject) (Hea
 		if err := q.RecordHeartbeat(ctx, db.RecordHeartbeatParams{
 			ID: agentID, Hostname: h.Hostname, Os: h.Os, Kernel: h.Kernel, Arch: h.Arch, AgentVersion: h.AgentVersion,
 			LastSeenAt: &now, LastMetrics: lastMetrics, Capabilities: capsJSON,
+			OsID: h.OsId, OsVersionID: h.OsVersionId,
 		}); err != nil {
 			return err
 		}
@@ -182,11 +183,13 @@ func (s *Server) recordInventory(ctx context.Context, q *db.Queries, agentID uui
 	if err != nil {
 		return err
 	}
+	changed := true // the first snapshot
 	if oldJSON != nil {
 		var old []inventory.Package
 		if err := json.Unmarshal(oldJSON, &old); err != nil {
 			return fmt.Errorf("stored inventory of %s: %w", agentID, err)
 		}
+		changed = !inventory.Equal(old, pkgs)
 		changes := inventory.Diff(old, pkgs)
 		if len(changes) > 0 {
 			rows := make([]db.InsertInventoryEventsParams, len(changes))
@@ -207,7 +210,7 @@ func (s *Server) recordInventory(ctx context.Context, q *db.Queries, agentID uui
 	}
 	count := int32(len(pkgs)) //nolint:gosec // the spec caps packages at 50 000
 	return q.SetAgentPackages(ctx, db.SetAgentPackagesParams{
-		ID: agentID, Packages: newJSON, PackageCount: &count, PackagesUpdatedAt: &now,
+		ID: agentID, Packages: newJSON, PackageCount: &count, PackagesUpdatedAt: &now, Changed: changed,
 	})
 }
 
@@ -262,7 +265,7 @@ func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
 		PackageCount: intPtr(a.PackageCount), PackagesUpdatedAt: utcPtr(a.PackagesUpdatedAt),
 		RebootRequired: a.RebootRequired, RebootRequiredSince: utcPtr(a.RebootRequiredSince),
 		PackageManager: packageManager(a.PackageManager), OldestSecurityUpdateAt: utcPtr(a.OldestSecurityAt),
-		Vulnerabilities: vulnerabilitySummary(),
+		Vulnerabilities: s.vulnerabilitySummary(a),
 	}
 	// Counts stay null until the agent reported a list once: 0 would claim
 	// "up to date" for a host that was never checked.
@@ -296,6 +299,9 @@ func (s *Server) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) 
 	var deleted int64
 	err := db.InTx(ctx, s.Pool, func(q *db.Queries, _ pgx.Tx) error {
 		if err := q.DeleteAlertsByKey(ctx, alerts.AgentKeys(id.String())); err != nil {
+			return err
+		}
+		if err := q.DeleteAlertsByPrefix(ctx, alerts.VulnerabilityKeyPrefix(id.String())); err != nil {
 			return err
 		}
 		n, err := q.DeleteAgent(ctx, id)

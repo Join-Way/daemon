@@ -196,8 +196,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Known vulnerabilities of one host's installed packages. */
+        /** Known vulnerabilities of one host, grouped by source package. */
         get: operations["listAgentVulnerabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agent_id}/vulnerability-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Single vulnerabilities of one host, a page at a time.
+         * @description Known exploited first, then by severity, CVSS score (highest first,
+         *     none last) and id. A host with status pending, unsupported or disabled
+         *     has none.
+         */
+        get: operations["listAgentVulnerabilityFindings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -489,6 +511,11 @@ export interface components {
          * @enum {string}
          */
         VulnerabilityStatus: "ok" | "pending" | "unsupported" | "disabled" | "error";
+        /**
+         * @description Counts of findings (one per source package and vulnerability record).
+         *     With status error they are those of the last successful scan; with
+         *     pending, unsupported and disabled they are all 0.
+         */
         VulnerabilitySummary: {
             status: components["schemas"]["VulnerabilityStatus"];
             /**
@@ -503,6 +530,8 @@ export interface components {
             known_exploited: number;
             /** @description Findings with a fixed version. */
             fixable: number;
+            /** @description Findings listed in CISA KEV that have a fixed version. These raise alerts. */
+            exploited_fixable: number;
         };
         /** @description One vulnerability of one source package on a host. */
         Vulnerability: {
@@ -531,6 +560,25 @@ export interface components {
             /** Format: date-time */
             first_seen_at: string;
         };
+        /** @description The findings of one source package. */
+        VulnerablePackage: {
+            source_name: string;
+            installed_version: string;
+            /** @description Installed binary packages affected. */
+            packages: string[];
+            total: number;
+            critical: number;
+            high: number;
+            known_exploited: number;
+            fixable: number;
+            /**
+             * @description Shell command that upgrades the fixable packages; null when nothing
+             *     is fixable or a package name is not safe to put in a command.
+             */
+            fix_command: string | null;
+            /** @description The command upgrades a kernel, which takes effect after a reboot. */
+            needs_reboot: boolean;
+        };
         VulnerabilityList: {
             status: components["schemas"]["VulnerabilityStatus"];
             /**
@@ -540,6 +588,21 @@ export interface components {
             scanned_at: string | null;
             /** @description Why the last scan failed. */
             error: string | null;
+            summary: components["schemas"]["VulnerabilitySummary"];
+            /**
+             * Format: date-time
+             * @description When the CISA catalog was last read; null means nothing is marked as exploited yet.
+             */
+            kev_updated_at: string | null;
+            /**
+             * @description Ordered by exploited findings with a fix, exploited, critical, high
+             *     and total.
+             */
+            packages: components["schemas"]["VulnerablePackage"][];
+        };
+        VulnerabilityFindings: {
+            /** @description Findings that match, over all pages. */
+            total: number;
             vulnerabilities: components["schemas"]["Vulnerability"][];
         };
         AgentList: {
@@ -732,7 +795,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required" | "disk_usage";
+            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required" | "disk_usage" | "exploited_vulnerabilities";
             /** @enum {string} */
             severity: "warning" | "critical";
             subject: string;
@@ -1090,13 +1153,45 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Findings of the last successful scan. */
+            /** @description The scan state and the vulnerable packages of the last successful scan. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["VulnerabilityList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooManyAttempts"];
+        };
+    };
+    listAgentVulnerabilityFindings: {
+        parameters: {
+            query?: {
+                /** @description Only the findings of this source package. */
+                source_name?: string;
+                filter?: "all" | "fixable" | "exploited";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityFindings"];
                 };
             };
             401: components["responses"]["Unauthorized"];

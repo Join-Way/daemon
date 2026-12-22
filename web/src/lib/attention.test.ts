@@ -45,6 +45,7 @@ function makeAgent(overrides: Partial<AgentSummary> = {}): AgentSummary {
       high: 0,
       known_exploited: 0,
       fixable: 0,
+      exploited_fixable: 0,
     },
     ...overrides,
   };

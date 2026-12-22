@@ -14,6 +14,12 @@ export type PackageUpdateOut = Schemas["PackageUpdateOut"];
 export type PackageList = Schemas["PackageList"];
 export type Vulnerability = Schemas["Vulnerability"];
 export type VulnerabilityList = Schemas["VulnerabilityList"];
+export type VulnerabilityFindings = Schemas["VulnerabilityFindings"];
+export type FindingFilter = NonNullable<
+  NonNullable<
+    paths["/api/v1/agents/{agent_id}/vulnerability-findings"]["get"]["parameters"]["query"]
+  >["filter"]
+>;
 export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
 export type InventoryEvent = Schemas["InventoryEvent"];
 export type InventoryEventList = Schemas["InventoryEventList"];
@@ -88,6 +94,14 @@ export const api = {
       token,
       "GET",
       `/api/v1/agents/${id}/vulnerabilities`,
+      undefined,
+      signal,
+    ),
+  agentFindings: (token: string, id: string, filter: FindingFilter, signal?: AbortSignal) =>
+    request<VulnerabilityFindings>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/vulnerability-findings?filter=${filter}&limit=500`,
       undefined,
       signal,
     ),

@@ -27,6 +27,7 @@ const KIND_LABEL: Record<AlertOut["kind"], string> = {
   security_updates: "Security updates pending",
   reboot_required: "Reboot required",
   disk_usage: "Disk almost full",
+  exploited_vulnerabilities: "Exploited vulnerability",
 };
 
 function detailLine(alert: AlertOut): string | null {
@@ -50,6 +51,10 @@ function detailLine(alert: AlertOut): string | null {
           ? ` of ${formatBytes(d.disk_total_bytes)}`
           : "";
       return `${Math.round(d.used_pct)}% used${total}`;
+    }
+    case "exploited_vulnerabilities": {
+      const cves = Array.isArray(d.cves) ? d.cves.join(", ") : "";
+      return [`${d.package} ${d.installed_version}`, cves].filter(Boolean).join(" · ");
     }
     case "agent_offline":
       return null;

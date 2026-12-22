@@ -1,35 +1,9 @@
-/** Ordering, filtering and honest wording for a host's vulnerability findings. */
+/** Filtering and honest wording for a host's vulnerability findings. */
 import type { Vulnerability, VulnerabilityList, VulnerabilitySummary } from "@/api/client";
 import { formatAgo } from "./format";
 
 export const VULNERABILITY_FILTERS = ["fixable", "exploited", "all"] as const;
 export type VulnerabilityFilter = (typeof VULNERABILITY_FILTERS)[number];
-
-const SEVERITY_ORDER: Record<Vulnerability["severity"], number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  unknown: 4,
-};
-
-/** Known exploited first, then severity, then CVSS (a missing score goes last). */
-export function sortVulnerabilities(list: readonly Vulnerability[]): Vulnerability[] {
-  return [...list].sort(
-    (a, b) =>
-      Number(b.known_exploited) - Number(a.known_exploited) ||
-      SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
-      (b.cvss_score ?? -1) - (a.cvss_score ?? -1) ||
-      a.source_name.localeCompare(b.source_name) ||
-      recordName(a).localeCompare(recordName(b)),
-  );
-}
-
-export function matchesFilter(v: Vulnerability, filter: VulnerabilityFilter): boolean {
-  if (filter === "fixable") return v.fixed_version !== null;
-  if (filter === "exploited") return v.known_exploited;
-  return true;
-}
 
 /** The CVE id people search for; the OSV id when the record has none. */
 export function recordName(v: Vulnerability): string {
@@ -54,7 +28,7 @@ export type ScanNotice = { tone: "info" | "warning"; text: string };
  * does not know.
  */
 export function scanNotice(list: VulnerabilityList, now: number): ScanNotice | null {
-  const found = list.vulnerabilities.length > 0;
+  const found = list.summary.total > 0;
   const last = list.scanned_at ? formatAgo(list.scanned_at, now) : null;
   const earlier = found
     ? ` The findings below are from the last successful scan${last ? `, ${last}` : ""}.`

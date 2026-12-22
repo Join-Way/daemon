@@ -51,13 +51,14 @@ func (e AgentSummaryStatus) Valid() bool {
 
 // Defines values for AlertOutKind.
 const (
-	AgentOffline    AlertOutKind = "agent_offline"
-	CertExpiring    AlertOutKind = "cert_expiring"
-	DiskUsage       AlertOutKind = "disk_usage"
-	DomainExpiring  AlertOutKind = "domain_expiring"
-	RebootRequired  AlertOutKind = "reboot_required"
-	SecurityUpdates AlertOutKind = "security_updates"
-	SiteDown        AlertOutKind = "site_down"
+	AgentOffline             AlertOutKind = "agent_offline"
+	CertExpiring             AlertOutKind = "cert_expiring"
+	DiskUsage                AlertOutKind = "disk_usage"
+	DomainExpiring           AlertOutKind = "domain_expiring"
+	ExploitedVulnerabilities AlertOutKind = "exploited_vulnerabilities"
+	RebootRequired           AlertOutKind = "reboot_required"
+	SecurityUpdates          AlertOutKind = "security_updates"
+	SiteDown                 AlertOutKind = "site_down"
 )
 
 // Valid indicates whether the value is a known member of the AlertOutKind enum.
@@ -70,6 +71,8 @@ func (e AlertOutKind) Valid() bool {
 	case DiskUsage:
 		return true
 	case DomainExpiring:
+		return true
+	case ExploitedVulnerabilities:
 		return true
 	case RebootRequired:
 		return true
@@ -286,6 +289,27 @@ func (e GetAgentMetricsParamsRange) Valid() bool {
 	}
 }
 
+// Defines values for ListAgentVulnerabilityFindingsParamsFilter.
+const (
+	FindingFilterAll       ListAgentVulnerabilityFindingsParamsFilter = "all"
+	FindingFilterExploited ListAgentVulnerabilityFindingsParamsFilter = "exploited"
+	FindingFilterFixable   ListAgentVulnerabilityFindingsParamsFilter = "fixable"
+)
+
+// Valid indicates whether the value is a known member of the ListAgentVulnerabilityFindingsParamsFilter enum.
+func (e ListAgentVulnerabilityFindingsParamsFilter) Valid() bool {
+	switch e {
+	case FindingFilterAll:
+		return true
+	case FindingFilterExploited:
+		return true
+	case FindingFilterFixable:
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentDetail defines model for AgentDetail.
 type AgentDetail struct {
 	Agent   AgentSummary `json:"agent"`
@@ -337,7 +361,11 @@ type AgentSummary struct {
 	Status              AgentSummaryStatus `json:"status"`
 
 	// UpdateCount Pending updates; null until the agent reported them once.
-	UpdateCount     *int                 `json:"update_count"`
+	UpdateCount *int `json:"update_count"`
+
+	// Vulnerabilities Counts of findings (one per source package and vulnerability record).
+	// With status error they are those of the last successful scan; with
+	// pending, unsupported and disabled they are all 0.
 	Vulnerabilities VulnerabilitySummary `json:"vulnerabilities"`
 }
 
@@ -740,10 +768,24 @@ type Vulnerability struct {
 // VulnerabilitySeverity The distribution's own rating where it has one, otherwise from CVSS.
 type VulnerabilitySeverity string
 
+// VulnerabilityFindings defines model for VulnerabilityFindings.
+type VulnerabilityFindings struct {
+	// Total Findings that match, over all pages.
+	Total           int             `json:"total"`
+	Vulnerabilities []Vulnerability `json:"vulnerabilities"`
+}
+
 // VulnerabilityList defines model for VulnerabilityList.
 type VulnerabilityList struct {
 	// Error Why the last scan failed.
 	Error *string `json:"error"`
+
+	// KevUpdatedAt When the CISA catalog was last read; null means nothing is marked as exploited yet.
+	KevUpdatedAt *time.Time `json:"kev_updated_at"`
+
+	// Packages Ordered by exploited findings with a fix, exploited, critical, high
+	// and total.
+	Packages []VulnerablePackage `json:"packages"`
 
 	// ScannedAt Last successful scan.
 	ScannedAt *time.Time `json:"scanned_at"`
@@ -752,8 +794,12 @@ type VulnerabilityList struct {
 	// is not covered, which is not the same as having no vulnerabilities.
 	// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
 	// the last scan failed and the findings are from the last successful one.
-	Status          VulnerabilityStatus `json:"status"`
-	Vulnerabilities []Vulnerability     `json:"vulnerabilities"`
+	Status VulnerabilityStatus `json:"status"`
+
+	// Summary Counts of findings (one per source package and vulnerability record).
+	// With status error they are those of the last successful scan; with
+	// pending, unsupported and disabled they are all 0.
+	Summary VulnerabilitySummary `json:"summary"`
 }
 
 // VulnerabilityStatus ok: scanned. pending: not scanned yet. unsupported: the distribution
@@ -762,9 +808,14 @@ type VulnerabilityList struct {
 // the last scan failed and the findings are from the last successful one.
 type VulnerabilityStatus string
 
-// VulnerabilitySummary defines model for VulnerabilitySummary.
+// VulnerabilitySummary Counts of findings (one per source package and vulnerability record).
+// With status error they are those of the last successful scan; with
+// pending, unsupported and disabled they are all 0.
 type VulnerabilitySummary struct {
 	Critical int `json:"critical"`
+
+	// ExploitedFixable Findings listed in CISA KEV that have a fixed version. These raise alerts.
+	ExploitedFixable int `json:"exploited_fixable"`
 
 	// Fixable Findings with a fixed version.
 	Fixable int `json:"fixable"`
@@ -782,6 +833,27 @@ type VulnerabilitySummary struct {
 	// the last scan failed and the findings are from the last successful one.
 	Status VulnerabilityStatus `json:"status"`
 	Total  int                 `json:"total"`
+}
+
+// VulnerablePackage The findings of one source package.
+type VulnerablePackage struct {
+	Critical int `json:"critical"`
+
+	// FixCommand Shell command that upgrades the fixable packages; null when nothing
+	// is fixable or a package name is not safe to put in a command.
+	FixCommand       *string `json:"fix_command"`
+	Fixable          int     `json:"fixable"`
+	High             int     `json:"high"`
+	InstalledVersion string  `json:"installed_version"`
+	KnownExploited   int     `json:"known_exploited"`
+
+	// NeedsReboot The command upgrades a kernel, which takes effect after a reboot.
+	NeedsReboot bool `json:"needs_reboot"`
+
+	// Packages Installed binary packages affected.
+	Packages   []string `json:"packages"`
+	SourceName string   `json:"source_name"`
+	Total      int      `json:"total"`
 }
 
 // Invalid defines model for Invalid.
@@ -816,6 +888,18 @@ type GetAgentMetricsParams struct {
 
 // GetAgentMetricsParamsRange defines parameters for GetAgentMetrics.
 type GetAgentMetricsParamsRange string
+
+// ListAgentVulnerabilityFindingsParams defines parameters for ListAgentVulnerabilityFindings.
+type ListAgentVulnerabilityFindingsParams struct {
+	// SourceName Only the findings of this source package.
+	SourceName *string                                     `form:"source_name,omitempty" json:"source_name,omitempty"`
+	Filter     *ListAgentVulnerabilityFindingsParamsFilter `form:"filter,omitempty" json:"filter,omitempty"`
+	Limit      *int                                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset     *int                                        `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListAgentVulnerabilityFindingsParamsFilter defines parameters for ListAgentVulnerabilityFindings.
+type ListAgentVulnerabilityFindingsParamsFilter string
 
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {

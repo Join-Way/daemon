@@ -235,16 +235,60 @@ paths:
     get:
       operationId: listAgentVulnerabilities
       tags: [agents]
-      summary: Known vulnerabilities of one host's installed packages.
+      summary: Known vulnerabilities of one host, grouped by source package.
       security: [{ adminToken: [] }]
       parameters:
         - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200":
-          description: Findings of the last successful scan.
+          description: The scan state and the vulnerable packages of the last successful scan.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/VulnerabilityList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/{agent_id}/vulnerability-findings:
+    get:
+      operationId: listAgentVulnerabilityFindings
+      tags: [agents]
+      summary: Single vulnerabilities of one host, a page at a time.
+      description: |
+        Known exploited first, then by severity, CVSS score (highest first,
+        none last) and id. A host with status pending, unsupported or disabled
+        has none.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: source_name
+          in: query
+          required: false
+          description: Only the findings of this source package.
+          schema: { type: string, minLength: 1, maxLength: 512 }
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, fixable, exploited]
+            default: all
+            x-enum-varnames: [FindingFilterAll, FindingFilterFixable, FindingFilterExploited]
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+      responses:
+        "200":
+          description: One page of findings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VulnerabilityFindings" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -653,8 +697,12 @@ components:
         the last scan failed and the findings are from the last successful one.
 
     VulnerabilitySummary:
+      description: |
+        Counts of findings (one per source package and vulnerability record).
+        With status error they are those of the last successful scan; with
+        pending, unsupported and disabled they are all 0.
       type: object
-      required: [status, scanned_at, total, critical, high, known_exploited, fixable]
+      required: [status, scanned_at, total, critical, high, known_exploited, fixable, exploited_fixable]
       properties:
         status: { $ref: "#/components/schemas/VulnerabilityStatus" }
         scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
@@ -663,6 +711,9 @@ components:
         high: { type: integer }
         known_exploited: { type: integer, description: Findings listed in CISA KEV. }
         fixable: { type: integer, description: Findings with a fixed version. }
+        exploited_fixable:
+          type: integer
+          description: Findings listed in CISA KEV that have a fixed version. These raise alerts.
 
     Vulnerability:
       description: One vulnerability of one source package on a host.
@@ -692,13 +743,58 @@ components:
         url: { type: string }
         first_seen_at: { type: string, format: date-time }
 
+    VulnerablePackage:
+      description: The findings of one source package.
+      type: object
+      required:
+        [source_name, installed_version, packages, total, critical, high, known_exploited, fixable, fix_command, needs_reboot]
+      properties:
+        source_name: { type: string }
+        installed_version: { type: string }
+        packages:
+          type: array
+          description: Installed binary packages affected.
+          items: { type: string }
+        total: { type: integer }
+        critical: { type: integer }
+        high: { type: integer }
+        known_exploited: { type: integer }
+        fixable: { type: integer }
+        fix_command:
+          type: string
+          nullable: true
+          description: |
+            Shell command that upgrades the fixable packages; null when nothing
+            is fixable or a package name is not safe to put in a command.
+        needs_reboot:
+          type: boolean
+          description: The command upgrades a kernel, which takes effect after a reboot.
+
     VulnerabilityList:
       type: object
-      required: [status, scanned_at, error, vulnerabilities]
+      required: [status, scanned_at, error, summary, kev_updated_at, packages]
       properties:
         status: { $ref: "#/components/schemas/VulnerabilityStatus" }
         scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
         error: { type: string, nullable: true, description: Why the last scan failed. }
+        summary: { $ref: "#/components/schemas/VulnerabilitySummary" }
+        kev_updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the CISA catalog was last read; null means nothing is marked as exploited yet.
+        packages:
+          type: array
+          description: |
+            Ordered by exploited findings with a fix, exploited, critical, high
+            and total.
+          items: { $ref: "#/components/schemas/VulnerablePackage" }
+
+    VulnerabilityFindings:
+      type: object
+      required: [total, vulnerabilities]
+      properties:
+        total: { type: integer, description: "Findings that match, over all pages." }
         vulnerabilities:
           type: array
           items: { $ref: "#/components/schemas/Vulnerability" }
@@ -927,7 +1023,7 @@ components:
         id: { type: integer, format: int64 }
         kind:
           type: string
-          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required, disk_usage]
+          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required, disk_usage, exploited_vulnerabilities]
         severity: { type: string, enum: [warning, critical] }
         subject: { type: string }
         details: { type: object, additionalProperties: true }

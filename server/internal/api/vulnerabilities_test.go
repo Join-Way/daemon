@@ -44,8 +44,9 @@ func TestVulnerabilitiesArePendingUntilScanned(t *testing.T) {
 	id, _ := e.register("web-1")
 
 	status, body, _ := e.do("GET", "/api/v1/agents/"+id+"/vulnerabilities", adminToken, nil)
-	list, ok := body["vulnerabilities"].([]any)
-	if status != 200 || body["status"] != "pending" || !ok || len(list) != 0 || body["scanned_at"] != nil || body["error"] != nil {
+	list, ok := body["packages"].([]any)
+	if status != 200 || body["status"] != "pending" || !ok || len(list) != 0 || body["scanned_at"] != nil || body["error"] != nil ||
+		body["kev_updated_at"] != nil {
 		t.Errorf("list: %d %v", status, body)
 	}
 	status, body, _ = e.do("GET", "/api/v1/agents/"+id, adminToken, nil)

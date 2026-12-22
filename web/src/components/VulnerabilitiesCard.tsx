@@ -1,15 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api, UnauthorizedError, type Vulnerability } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatAgo } from "@/lib/format";
 import {
-  matchesFilter,
   recordName,
   safeUrl,
   scanNotice,
-  sortVulnerabilities,
   VULNERABILITY_FILTERS,
   type VulnerabilityFilter,
 } from "@/lib/vulnerabilities";
@@ -100,11 +98,23 @@ export function VulnerabilitiesCard({
     refetchInterval: 60_000,
     retry,
   });
+  const findings = useQuery({
+    queryKey: ["vulnerability-findings", token, id, filter],
+    queryFn: ({ signal }) => api.agentFindings(token, id, filter, signal),
+    refetchInterval: 60_000,
+    retry,
+  });
   const data = result.data;
-  const sorted = useMemo(() => sortVulnerabilities(data?.vulnerabilities ?? []), [data]);
-  const shown = sorted.filter((v) => matchesFilter(v, filter));
-  const unfixedExploited = sorted.filter((v) => v.known_exploited && v.fixed_version === null);
+  const summary = data?.summary;
+  const shown = findings.data?.vulnerabilities ?? [];
+  const total = findings.data?.total ?? 0;
+  const unfixedExploited = summary ? summary.known_exploited - summary.exploited_fixable : 0;
   const notice = data ? scanNotice(data, now) : null;
+  const counts: Record<VulnerabilityFilter, number> = {
+    fixable: summary?.fixable ?? 0,
+    exploited: summary?.known_exploited ?? 0,
+    all: summary?.total ?? 0,
+  };
 
   return (
     <Card>
@@ -132,7 +142,12 @@ export function VulnerabilitiesCard({
             {notice.text}
           </p>
         )}
-        {sorted.length > 0 && (
+        {findings.isError && (
+          <p className="text-sm text-warn-text wrap-anywhere" role="status">
+            Could not load the findings: {findings.error.message}
+          </p>
+        )}
+        {counts.all > 0 && (
           <>
             <Segmented
               label="Show vulnerabilities"
@@ -140,24 +155,23 @@ export function VulnerabilitiesCard({
               options={VULNERABILITY_FILTERS.map((f) => ({
                 value: f,
                 label: FILTER_LABEL[f],
-                count: sorted.filter((v) => matchesFilter(v, f)).length,
+                count: counts[f],
               }))}
               onChange={(f) => {
                 setFilter(f);
                 setShowAll(false);
               }}
             />
-            {filter === "fixable" && unfixedExploited.length > 0 && (
+            {filter === "fixable" && unfixedExploited > 0 && (
               <p className="text-sm text-crit-text">
-                {unfixedExploited.length} exploited without a fix yet, not in this list. See
-                Exploited.
+                {unfixedExploited} exploited without a fix yet, not in this list. See Exploited.
               </p>
             )}
             <ul className="divide-y rounded-lg border text-sm">
               {(showAll ? shown : shown.slice(0, PAGE)).map((v) => (
                 <Finding key={`${v.id}/${v.source_name}/${v.installed_version}`} v={v} />
               ))}
-              {shown.length === 0 && (
+              {findings.data && shown.length === 0 && (
                 <li className="px-4 py-3 text-center text-muted-foreground">{EMPTY[filter]}</li>
               )}
             </ul>
@@ -170,6 +184,11 @@ export function VulnerabilitiesCard({
               >
                 Show all {shown.length}
               </Button>
+            )}
+            {showAll && total > shown.length && (
+              <p className="text-sm text-muted-foreground">
+                Showing the first {shown.length} of {total}.
+              </p>
             )}
           </>
         )}
