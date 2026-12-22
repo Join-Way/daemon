@@ -21,6 +21,7 @@ export type FindingFilter = NonNullable<
   >["filter"]
 >;
 export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
+export type VulnerablePackage = Schemas["VulnerablePackage"];
 export type InventoryEvent = Schemas["InventoryEvent"];
 export type InventoryEventList = Schemas["InventoryEventList"];
 export type MetricSeries = Schemas["MetricSeries"];

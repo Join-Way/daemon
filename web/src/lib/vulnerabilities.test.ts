@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { Vulnerability, VulnerabilityList, VulnerabilitySummary } from "@/api/client";
-import { fleetCounts, recordName, safeUrl, scanNotice } from "./vulnerabilities";
+import type {
+  Vulnerability,
+  VulnerabilityList,
+  VulnerabilitySummary,
+  VulnerablePackage,
+} from "@/api/client";
+import {
+  filterPackages,
+  fixSummary,
+  fleetCounts,
+  hiddenExploited,
+  recordName,
+  safeUrl,
+  scanNotice,
+} from "./vulnerabilities";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 
@@ -95,5 +108,59 @@ describe("fleetCounts", () => {
     expect(fleetCounts(counted)).toEqual({ exploited: 1, critical: 2 });
     expect(fleetCounts({ ...counted, status: "error" })).toBeNull();
     expect(fleetCounts({ ...counted, status: "pending" })).toBeNull();
+  });
+});
+
+function makePackage(overrides: Partial<VulnerablePackage> = {}): VulnerablePackage {
+  return {
+    source_name: "openssl",
+    installed_version: "3.0.1-1",
+    packages: ["libssl3"],
+    total: 5,
+    critical: 0,
+    high: 0,
+    known_exploited: 0,
+    fixable: 3,
+    fix_command: "apt-get install --only-upgrade libssl3",
+    needs_reboot: false,
+    ...overrides,
+  };
+}
+
+describe("filterPackages", () => {
+  const packages = [
+    makePackage({ source_name: "a", fixable: 2 }),
+    makePackage({ source_name: "b", fixable: 0, known_exploited: 1 }),
+    makePackage({ source_name: "c", fixable: 0 }),
+  ];
+  const names = (list: VulnerablePackage[]) => list.map((p) => p.source_name);
+
+  it("keeps the server's order under every filter", () => {
+    expect(names(filterPackages(packages, "fixable"))).toEqual(["a"]);
+    expect(names(filterPackages(packages, "exploited"))).toEqual(["b"]);
+    expect(names(filterPackages(packages, "all"))).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("fixSummary", () => {
+  it("says how much one update closes, and when there is none", () => {
+    expect(fixSummary(makePackage())).toBe("This update fixes 3 of 5 vulnerabilities");
+    expect(fixSummary(makePackage({ fixable: 1, total: 1 }))).toBe(
+      "This update fixes 1 of 1 vulnerability",
+    );
+    expect(fixSummary(makePackage({ fixable: 0 }))).toBe("No fix yet for 5 vulnerabilities");
+  });
+});
+
+describe("hiddenExploited", () => {
+  const counted = { ...summary, known_exploited: 3, exploited_fixable: 1 };
+
+  it("speaks only while the fixable filter hides exploited findings", () => {
+    expect(hiddenExploited(counted, "fixable")).toBe(
+      "2 exploited vulnerabilities without a fix yet are hidden. See Exploited.",
+    );
+    expect(hiddenExploited({ ...counted, exploited_fixable: 2 }, "fixable")).toContain("is hidden");
+    expect(hiddenExploited(counted, "all")).toBeNull();
+    expect(hiddenExploited({ ...counted, exploited_fixable: 3 }, "fixable")).toBeNull();
   });
 });
