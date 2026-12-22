@@ -41,6 +41,7 @@ const UPGRADE: Record<Manager, string> = {
 const KIND_ORDER = [
   "agent_offline",
   "site_down",
+  "exploited_vulnerabilities",
   "disk",
   "cert_expiring",
   "domain_expiring",
@@ -138,6 +139,37 @@ function securityUpdates(
     age: oldest ? `oldest ${age(oldest, now)}` : null,
     text: `${named}${more}.`,
     commands: [...new Set(commands)].sort(),
+    link: server(worst.agent),
+    agentIds: hosts.map((h) => h.agent.id),
+  };
+}
+
+/**
+ * One item for every host with vulnerabilities known to be exploited. Other
+ * CVEs stay on the server page: the list must stay quiet to be read. A failed
+ * scan keeps its earlier findings, so those still count.
+ */
+function exploited(agents: AgentSummary[]): AttentionItem | null {
+  const hosts = agents
+    .filter(({ vulnerabilities: v }) => v.status === "ok" || v.status === "error")
+    .map((agent) => ({ agent, count: agent.vulnerabilities.known_exploited }))
+    .filter((h) => h.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const [worst] = hosts;
+  if (!worst) return null;
+  const total = hosts.reduce((sum, h) => sum + h.count, 0);
+  const named = hosts
+    .slice(0, NAMED_HOSTS)
+    .map((h) => `${h.agent.hostname} ${h.count}`)
+    .join(", ");
+  const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : "";
+  return {
+    key: "exploited_vulnerabilities:fleet",
+    severity: "critical",
+    title: `${total} known exploited ${total === 1 ? "vulnerability" : "vulnerabilities"}`,
+    age: null,
+    text: `${named}${more}. Listed by CISA as used in real attacks. Open the server to see which have a fix.`,
+    commands: [],
     link: server(worst.agent),
     agentIds: hosts.map((h) => h.agent.id),
   };
@@ -251,6 +283,8 @@ export function attentionItems(
   if (silent) items.push(silent);
   const security = securityUpdates(insecure, now);
   if (security) items.push(security);
+  const attacked = exploited(agents);
+  if (attacked) items.push(attacked);
   for (const check of checks) {
     if (check.status === "down") {
       items.push(siteDown(check, open("site_down", check.name), now));

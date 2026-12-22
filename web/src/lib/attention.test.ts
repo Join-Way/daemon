@@ -222,4 +222,44 @@ describe("attentionItems", () => {
       "reboot_required:1",
     ]);
   });
+
+  it("lists only exploited vulnerabilities, in one item, even after a failed scan", () => {
+    const summary = (o: Partial<AgentSummary["vulnerabilities"]>) => ({
+      ...makeAgent().vulnerabilities,
+      status: "ok" as const,
+      ...o,
+    });
+    const host = (id: string, o: Partial<AgentSummary["vulnerabilities"]>) =>
+      makeAgent({ id, hostname: `h${id}`, vulnerabilities: summary(o) });
+    // Critical but not exploited, or numbers that are not from a scan: quiet.
+    expect(
+      attentionItems(
+        [
+          host("1", { total: 40, critical: 7, fixable: 30 }),
+          host("2", { status: "disabled", known_exploited: 1 }),
+        ],
+        [],
+        [],
+        NOW,
+      ),
+    ).toEqual([]);
+
+    const items = attentionItems(
+      [host("1", { known_exploited: 1 }), host("2", { status: "error", known_exploited: 3 })],
+      [],
+      [makeCheck({ status: "down" })],
+      NOW,
+    );
+    expect(items.map((i) => i.key)).toEqual([
+      "site_down:check-1",
+      "exploited_vulnerabilities:fleet",
+    ]);
+    expect(items[1]).toMatchObject({
+      severity: "critical",
+      title: "4 known exploited vulnerabilities",
+      agentIds: ["2", "1"],
+      link: { label: "Open h2" },
+    });
+    expect(items[1]?.text).toMatch(/^h2 3, h1 1\./);
+  });
 });
