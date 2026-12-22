@@ -32,8 +32,13 @@ the database URL that compose builds from `POSTGRES_PASSWORD`.
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
 `DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
-**Upgrade the server before the agents:** the API rejects unknown fields, so
-an agent newer than the server can get 422 on registration and heartbeats.
+**Upgrade the server before the agents.** The API rejects unknown fields, so an
+agent newer than the server sends only basic heartbeats (metrics, packages and
+pending updates, without what vulnerability matching needs and without
+listening ports) and logs "the server is older than this agent". After the
+server is upgraded it sends everything again within an hour, or at once when
+restarted. Agents up to v0.3.0 do not do this: against an older server they get
+422 and show as offline.
 Upgrade the agents afterwards: an older agent does not report what
 vulnerability matching needs, and its server stays "not scanned yet".
 While the package is private, run `docker login ghcr.io` first with a token
