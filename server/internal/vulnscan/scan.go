@@ -42,6 +42,9 @@ const (
 	ScanTimeout = 20 * time.Minute
 	// startWindow is how long one run keeps starting further scans.
 	startWindow = 8 * time.Minute
+	// MinInterval is the least time between two scans of one host. An upgrade
+	// still shows within minutes.
+	MinInterval = 5 * time.Minute
 	// A large rpm server has a few thousand questions.
 	maxTargets = 20_000
 
@@ -103,7 +106,9 @@ func (s *Scanner) RunDue(ctx context.Context) (int, error) {
 	started := time.Now()
 	scanned := 0
 	for time.Since(started) < startWindow {
-		host, err := db.New(s.Pool).NextDueVulnAgent(ctx, s.now())
+		host, err := db.New(s.Pool).NextDueVulnAgent(ctx, db.NextDueVulnAgentParams{
+			Now: s.now(), RescanBefore: s.now().Add(-MinInterval),
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			break
 		}

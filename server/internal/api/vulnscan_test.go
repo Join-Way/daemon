@@ -470,20 +470,25 @@ func TestRescanKeepsFirstSeenAndTriggersOnlyOnChanges(t *testing.T) {
 		t.Errorf("fetched %d records after a rules change", got-fetched)
 	}
 
-	// A new running kernel, a new OS version or new packages: due at once.
+	// A new running kernel, a new OS version or new packages: due after the
+	// minimum interval.
 	beat("6.1.0-8-amd64", "12", nil)
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	if got := packageNames(e.vulnerabilities(id)); slices.Contains(got, "linux") {
 		t.Errorf("the old kernel's findings stayed: %v", got)
 	}
 	beat("6.1.0-8-amd64", "13", nil)
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	beat("6.1.0-8-amd64", "12", nil)
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	// A source field alone changes what a package is matched as.
 	changed := slices.Clone(debianPackages)
 	changed[2] = pkg("curl", "7.88-1", "curl-src")
 	beat("6.1.0-8-amd64", "12", changed)
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	if got := packageNames(e.vulnerabilities(id)); slices.Contains(got, "curl") {
 		t.Errorf("curl still listed: %v", got)
@@ -566,7 +571,9 @@ func TestChangesDuringAScan(t *testing.T) {
 			e.heartbeat(token, map[string]any{"host": debianHost("web-1", kernelRelease, "12"), "packages": debianPackages[:3]})
 		})
 	}
-	e.scan(2)
+	e.scan(1)
+	e.clock = e.clock.Add(vulnscan.MinInterval)
+	e.scan(1)
 	if got := packageNames(e.vulnerabilities(id)); !slices.Equal(got, []string{"openssl", "curl"}) {
 		t.Errorf("packages: %v", got)
 	}
@@ -640,6 +647,7 @@ func TestUnsupportedOldAndDisabledHosts(t *testing.T) {
 	e.heartbeat(token, map[string]any{"host": arch})
 	empty(e.vulnerabilities(id), "unsupported")
 	queries := e.sources.queries
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	empty(e.vulnerabilities(id), "unsupported")
 	if total, list := e.findings(id, ""); total != 0 || len(list) != 0 {
@@ -701,6 +709,7 @@ func TestExploitedVulnerabilitiesAlert(t *testing.T) {
 	upgraded := slices.Clone(debianPackages)
 	upgraded[2] = pkg("curl", "7.88-2")
 	e.heartbeat(token, map[string]any{"host": debianHost("web-1", kernelRelease, "12"), "packages": upgraded})
+	e.clock = e.clock.Add(vulnscan.MinInterval)
 	e.scan(1)
 	if c := e.alerts(th); c.Resolved != 1 || c.Opened != 0 {
 		t.Errorf("after the upgrade: %+v", c)

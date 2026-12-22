@@ -412,10 +412,17 @@ SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vul
        vuln_scanned_at, vuln_ecosystem, vuln_attempted_at, vuln_attempted_rev, vuln_next_scan_at, vuln_error
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
-  AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= $1::timestamptz)
+  AND ((vuln_failures = 0 AND vuln_attempted_rev IS DISTINCT FROM vuln_input_rev
+        AND (vuln_attempted_at IS NULL OR vuln_attempted_at <= $1::timestamptz))
+       OR vuln_next_scan_at <= $2::timestamptz::timestamptz)
 ORDER BY vuln_next_scan_at NULLS FIRST, id
 LIMIT 1
 `
+
+type NextDueVulnAgentParams struct {
+	RescanBefore time.Time
+	Now          time.Time
+}
 
 type NextDueVulnAgentRow struct {
 	ID               uuid.UUID
@@ -437,8 +444,8 @@ type NextDueVulnAgentRow struct {
 // A host is due when its inputs changed since the last attempt (or it was
 // never attempted), or its next scan time has come. A host without os_id is an
 // old agent: it cannot be scanned.
-func (q *Queries) NextDueVulnAgent(ctx context.Context, now time.Time) (NextDueVulnAgentRow, error) {
-	row := q.db.QueryRow(ctx, nextDueVulnAgent, now)
+func (q *Queries) NextDueVulnAgent(ctx context.Context, arg NextDueVulnAgentParams) (NextDueVulnAgentRow, error) {
+	row := q.db.QueryRow(ctx, nextDueVulnAgent, arg.RescanBefore, arg.Now)
 	var i NextDueVulnAgentRow
 	err := row.Scan(
 		&i.ID,

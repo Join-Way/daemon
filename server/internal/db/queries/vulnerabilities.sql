@@ -20,7 +20,9 @@ SELECT id, hostname, os_id, os_version_id, kernel, packages, vuln_input_rev, vul
        vuln_scanned_at, vuln_ecosystem, vuln_attempted_at, vuln_attempted_rev, vuln_next_scan_at, vuln_error
 FROM agents
 WHERE packages IS NOT NULL AND os_id IS NOT NULL AND os_id <> ''
-  AND (vuln_attempted_rev IS DISTINCT FROM vuln_input_rev OR vuln_next_scan_at <= @now::timestamptz)
+  AND ((vuln_failures = 0 AND vuln_attempted_rev IS DISTINCT FROM vuln_input_rev
+        AND (vuln_attempted_at IS NULL OR vuln_attempted_at <= sqlc.arg('rescan_before')::timestamptz))
+       OR vuln_next_scan_at <= sqlc.arg('now')::timestamptz::timestamptz)
 ORDER BY vuln_next_scan_at NULLS FIRST, id
 LIMIT 1;
 
