@@ -109,7 +109,9 @@ lines or raw log lines.
   chat, and Telegram itself, can read them.
 - **Vulnerability matching** (ADR-0006, on by default): `api.osv.dev` gets
   the distribution and release, and the names and versions of installed
-  packages, then requests for single records by id. It gets no hostname, IP of
+  packages, then requests for single records by id. **Names of private,
+  in-house packages are sent too**: the server cannot tell them from public
+  ones, and a name can reveal a client or a product. It gets no hostname, IP of
   a monitored host, agent id or token. What OSV (run by Google) can learn: the
   control plane's address, and which package versions run behind it, including
   that they are unpatched. `www.cisa.gov` only serves the exploited catalog
@@ -127,7 +129,9 @@ Telegram is meant to be pasted into a root shell. It is assembled by the server
 from a fixed template and the installed package names, and only when every name
 is a plain package name; no text from OSV is part of it. A compromised or
 dishonest host can still report odd package names that pass that rule and so
-appear in its own command: read a command before running it. Findings depend on
+appear in its own command: read a command before running it. The targets and
+matches of one host are capped, so invented packages cannot make the server
+use memory without bound. Findings depend on
 OSV being right and complete: a missing or withheld record hides a
 vulnerability, so an empty list is not proof of safety.
 
