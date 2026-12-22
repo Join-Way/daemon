@@ -294,6 +294,45 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
+  /api/v1/agents/{agent_id}/ports:
+    get:
+      operationId: listAgentPorts
+      tags: [agents]
+      summary: The ports one host listens on.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The open ports of the last successful report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentPorts" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/{agent_id}/ports/accept:
+    post:
+      operationId: acceptAgentPort
+      tags: [agents]
+      summary: Mark a port of a host as expected. It stops being new and its alert closes.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ListeningPort" }
+      responses:
+        "204": { description: Marked. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
   /api/v1/checks:
     get:
       operationId: listChecks
@@ -639,6 +678,48 @@ components:
           description: |
             Why the ports could not be read. ports is then empty and means
             "unknown", not "nothing listens".
+
+    PortScope:
+      type: string
+      enum: [loopback, private, any, public]
+      x-enum-varnames: [PortScopeLoopback, PortScopePrivate, PortScopeAny, PortScopePublic]
+      description: |
+        Judged by the address alone. loopback: this host only. private:
+        RFC 1918, unique local, link-local, 100.64.0.0/10 and multicast. any:
+        every address of the host (0.0.0.0 or ::). public: one other address.
+        The host's firewall is not known.
+
+    ListeningPortOut:
+      type: object
+      required: [protocol, address, port, scope, first_seen_at, is_new]
+      properties:
+        protocol: { $ref: "#/components/schemas/PortProtocol" }
+        address: { type: string }
+        port: { type: integer }
+        scope: { $ref: "#/components/schemas/PortScope" }
+        first_seen_at: { type: string, format: date-time }
+        is_new:
+          type: boolean
+          description: Not in the host's first report and not marked as expected.
+
+    AgentPorts:
+      type: object
+      required: [status, reported_at, error, truncated, ports]
+      properties:
+        status:
+          type: string
+          enum: [ok, not_reported, error]
+          x-enum-varnames: [PortsStatusOk, PortsStatusNotReported, PortsStatusError]
+          description: |
+            not_reported: the agent never sent its ports (it is too old).
+            error: it cannot read them; the list is the last one it could.
+        reported_at: { type: string, format: date-time, nullable: true, description: Last report. }
+        error: { type: string, nullable: true }
+        truncated: { type: boolean, description: The host has more ports than the list holds. }
+        ports:
+          type: array
+          description: Ordered by port, protocol and address.
+          items: { $ref: "#/components/schemas/ListeningPortOut" }
 
     Task:
       description: |

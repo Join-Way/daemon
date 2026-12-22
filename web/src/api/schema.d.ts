@@ -228,6 +228,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{agent_id}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ports one host listens on. */
+        get: operations["listAgentPorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agent_id}/ports/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a port of a host as expected. It stops being new and its alert closes. */
+        post: operations["acceptAgentPort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/checks": {
         parameters: {
             query?: never;
@@ -448,6 +482,42 @@ export interface components {
              *     "unknown", not "nothing listens".
              */
             error?: string | null;
+        };
+        /**
+         * @description Judged by the address alone. loopback: this host only. private:
+         *     RFC 1918, unique local, link-local, 100.64.0.0/10 and multicast. any:
+         *     every address of the host (0.0.0.0 or ::). public: one other address.
+         *     The host's firewall is not known.
+         * @enum {string}
+         */
+        PortScope: "loopback" | "private" | "any" | "public";
+        ListeningPortOut: {
+            protocol: components["schemas"]["PortProtocol"];
+            address: string;
+            port: number;
+            scope: components["schemas"]["PortScope"];
+            /** Format: date-time */
+            first_seen_at: string;
+            /** @description Not in the host's first report and not marked as expected. */
+            is_new: boolean;
+        };
+        AgentPorts: {
+            /**
+             * @description not_reported: the agent never sent its ports (it is too old).
+             *     error: it cannot read them; the list is the last one it could.
+             * @enum {string}
+             */
+            status: "ok" | "not_reported" | "error";
+            /**
+             * Format: date-time
+             * @description Last report.
+             */
+            reported_at: string | null;
+            error: string | null;
+            /** @description The host has more ports than the list holds. */
+            truncated: boolean;
+            /** @description Ordered by port, protocol and address. */
+            ports: components["schemas"]["ListeningPortOut"][];
         };
         /**
          * @description A unit of work for the agent. Mutating kinds carry an operator-signed
@@ -1231,6 +1301,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VulnerabilityFindings"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooManyAttempts"];
+        };
+    };
+    listAgentPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open ports of the last successful report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPorts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooManyAttempts"];
+        };
+    };
+    acceptAgentPort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListeningPort"];
+            };
+        };
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
