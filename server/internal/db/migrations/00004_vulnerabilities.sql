@@ -39,22 +39,13 @@ CREATE TABLE agent_vulnerabilities (
     -- The fix is in another module stream than this host has (ADR-0006). It
     -- depends on the installed version, so it cannot be on the shared record.
     fix_unreachable   boolean     NOT NULL DEFAULT false,
+    -- Catalog entries that do not apply to this source package.
+    kev_ignored       text[]      NOT NULL DEFAULT '{}',
     first_seen_at     timestamptz NOT NULL,
     PRIMARY KEY (agent_id, source_name, osv_id)
 );
 CREATE INDEX ix_agent_vulnerabilities_record
     ON agent_vulnerabilities (osv_id, ecosystem, package_name);
-
--- The findings as they are shown, counted and alerted on: each host's rows
--- with what the cached record says, adjusted for that host.
-CREATE VIEW agent_findings AS
-SELECT v.agent_id, v.source_name, v.osv_id, v.installed_version, v.packages, v.first_seen_at,
-       r.cve_ids, r.summary, r.severity, r.cvss_score,
-       CASE WHEN v.fix_unreachable THEN NULL ELSE r.fixed_version END AS fixed_version,
-       r.known_exploited, r.kev_added_at
-FROM agent_vulnerabilities v
-JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
-    AND r.package_name = v.package_name AND NOT r.dropped;
 
 -- The CISA Known Exploited Vulnerabilities catalog, and when it was read.
 CREATE TABLE kev_entries (
@@ -67,6 +58,23 @@ CREATE TABLE kev_feed (
     id         boolean     PRIMARY KEY DEFAULT true CHECK (id),
     updated_at timestamptz NOT NULL
 );
+
+-- The findings as they are shown, counted and alerted on: each host's rows
+-- with what the cached record says, adjusted for that host.
+CREATE VIEW agent_findings AS
+SELECT v.agent_id, v.source_name, v.osv_id, v.installed_version, v.packages, v.first_seen_at,
+       r.cve_ids, r.summary, r.severity, r.cvss_score,
+       CASE WHEN v.fix_unreachable THEN NULL ELSE r.fixed_version END AS fixed_version,
+       v.kev_ignored, k.exploited AS known_exploited,
+       CASE WHEN k.exploited THEN r.kev_added_at END AS kev_added_at
+FROM agent_vulnerabilities v
+JOIN vulnerability_records r ON r.osv_id = v.osv_id AND r.ecosystem = v.ecosystem
+    AND r.package_name = v.package_name AND NOT r.dropped
+CROSS JOIN LATERAL (
+    SELECT r.known_exploited AND (cardinality(v.kev_ignored) = 0 OR EXISTS (
+        SELECT 1 FROM kev_entries e
+        WHERE e.cve = ANY(r.cve_ids) AND e.cve <> ALL(v.kev_ignored))) AS exploited
+) k;
 
 ALTER TABLE agents
     ADD COLUMN os_id                  varchar(64),
@@ -111,8 +119,8 @@ ALTER TABLE agents
     DROP COLUMN vuln_known_exploited,
     DROP COLUMN vuln_fixable,
     DROP COLUMN vuln_exploited_fixable;
+DROP VIEW agent_findings;
 DROP TABLE kev_feed;
 DROP TABLE kev_entries;
-DROP VIEW agent_findings;
 DROP TABLE agent_vulnerabilities;
 DROP TABLE vulnerability_records;

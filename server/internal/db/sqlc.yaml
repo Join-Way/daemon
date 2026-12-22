@@ -32,6 +32,13 @@ sql:
               type: Time
               pointer: true
           # sqlc cannot type the CASE in the view.
+          - column: agent_findings.kev_added_at
+            go_type:
+              import: time
+              type: Time
+              pointer: true
+          - column: agent_findings.known_exploited
+            go_type: bool
           - column: agent_findings.fixed_version
             go_type:
               type: string

@@ -126,6 +126,7 @@ type InsertAgentVulnerabilitiesParams struct {
 	Packages         []string
 	FirstSeenAt      time.Time
 	FixUnreachable   bool
+	KevIgnored       []string
 }
 
 type InsertKEVEntriesParams struct {
@@ -136,7 +137,8 @@ type InsertKEVEntriesParams struct {
 }
 
 const listAgentFindings = `-- name: ListAgentFindings :many
-SELECT agent_id, source_name, osv_id, installed_version, packages, first_seen_at, cve_ids, summary, severity, cvss_score, fixed_version, known_exploited, kev_added_at
+SELECT osv_id, source_name, installed_version, packages, first_seen_at, cve_ids, summary, severity,
+       cvss_score, fixed_version, known_exploited, kev_added_at
 FROM agent_findings
 WHERE agent_id = $1
   AND ($2::text IS NULL OR source_name = $2::text)
@@ -157,7 +159,22 @@ type ListAgentFindingsParams struct {
 	PageLimit     int32
 }
 
-func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsParams) ([]AgentFinding, error) {
+type ListAgentFindingsRow struct {
+	OsvID            string
+	SourceName       string
+	InstalledVersion string
+	Packages         []string
+	FirstSeenAt      time.Time
+	CveIds           []string
+	Summary          string
+	Severity         string
+	CvssScore        *float64
+	FixedVersion     *string
+	KnownExploited   bool
+	KevAddedAt       *time.Time
+}
+
+func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsParams) ([]ListAgentFindingsRow, error) {
 	rows, err := q.db.Query(ctx, listAgentFindings,
 		arg.AgentID,
 		arg.SourceName,
@@ -170,13 +187,12 @@ func (q *Queries) ListAgentFindings(ctx context.Context, arg ListAgentFindingsPa
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AgentFinding
+	var items []ListAgentFindingsRow
 	for rows.Next() {
-		var i AgentFinding
+		var i ListAgentFindingsRow
 		if err := rows.Scan(
-			&i.AgentID,
-			&i.SourceName,
 			&i.OsvID,
+			&i.SourceName,
 			&i.InstalledVersion,
 			&i.Packages,
 			&i.FirstSeenAt,
@@ -230,7 +246,8 @@ func (q *Queries) ListAgentFirstSeen(ctx context.Context, agentID uuid.UUID) ([]
 
 const listExploitedFixable = `-- name: ListExploitedFixable :many
 SELECT a.id AS agent_id, a.hostname, a.os_id, f.source_name, f.installed_version, f.packages,
-       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(f.cve_ids) ORDER BY k.cve)::text[] AS cves
+       ARRAY(SELECT k.cve FROM kev_entries k
+             WHERE k.cve = ANY(f.cve_ids) AND k.cve <> ALL(f.kev_ignored) ORDER BY k.cve)::text[] AS cves
 FROM agent_findings f
 JOIN agents a ON a.id = f.agent_id
 WHERE f.known_exploited AND f.fixed_version IS NOT NULL

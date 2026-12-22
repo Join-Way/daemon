@@ -38,6 +38,7 @@ func (r iteratorForInsertAgentVulnerabilities) Values() ([]interface{}, error) {
 		r.rows[0].Packages,
 		r.rows[0].FirstSeenAt,
 		r.rows[0].FixUnreachable,
+		r.rows[0].KevIgnored,
 	}, nil
 }
 
@@ -46,7 +47,7 @@ func (r iteratorForInsertAgentVulnerabilities) Err() error {
 }
 
 func (q *Queries) InsertAgentVulnerabilities(ctx context.Context, arg []InsertAgentVulnerabilitiesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"agent_vulnerabilities"}, []string{"agent_id", "source_name", "osv_id", "ecosystem", "package_name", "installed_version", "packages", "first_seen_at", "fix_unreachable"}, &iteratorForInsertAgentVulnerabilities{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"agent_vulnerabilities"}, []string{"agent_id", "source_name", "osv_id", "ecosystem", "package_name", "installed_version", "packages", "first_seen_at", "fix_unreachable", "kev_ignored"}, &iteratorForInsertAgentVulnerabilities{rows: arg})
 }
 
 // iteratorForInsertInventoryEvents implements pgx.CopyFromSource.

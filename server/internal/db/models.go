@@ -64,6 +64,7 @@ type AgentFinding struct {
 	Severity         string
 	CvssScore        *float64
 	FixedVersion     *string
+	KevIgnored       []string
 	KnownExploited   bool
 	KevAddedAt       *time.Time
 }
@@ -77,6 +78,7 @@ type AgentVulnerability struct {
 	InstalledVersion string
 	Packages         []string
 	FixUnreachable   bool
+	KevIgnored       []string
 	FirstSeenAt      time.Time
 }
 

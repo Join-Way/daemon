@@ -480,7 +480,7 @@ func findings(agentID uuid.UUID, ecosystem string, targets []vulns.Target, refs 
 			if m == nil {
 				m = &match{row: db.InsertAgentVulnerabilitiesParams{
 					AgentID: agentID, SourceName: t.Source, OsvID: ref.ID, Ecosystem: ecosystem,
-					PackageName: t.Name, InstalledVersion: t.Version, FixUnreachable: unreachable,
+					PackageName: t.Name, InstalledVersion: t.Version, FixUnreachable: unreachable, KevIgnored: vulns.KEVIgnored(t.Source),
 				}, fixable: fixable, primary: primary, bySource: t.Name == t.Source}
 				matches[key] = m
 			} else {

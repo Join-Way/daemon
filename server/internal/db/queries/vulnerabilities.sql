@@ -76,8 +76,8 @@ DELETE FROM agent_vulnerabilities WHERE agent_id = $1;
 
 -- name: InsertAgentVulnerabilities :copyfrom
 INSERT INTO agent_vulnerabilities (agent_id, source_name, osv_id, ecosystem, package_name,
-                                   installed_version, packages, first_seen_at, fix_unreachable)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+                                   installed_version, packages, first_seen_at, fix_unreachable, kev_ignored)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: RecountVulnerabilities :exec
 -- Rewrites the stored counts of one host, or of every host when id is NULL.
@@ -119,7 +119,8 @@ WHERE agent_id = @agent_id
   AND (NOT @exploited_only::boolean OR known_exploited);
 
 -- name: ListAgentFindings :many
-SELECT *
+SELECT osv_id, source_name, installed_version, packages, first_seen_at, cve_ids, summary, severity,
+       cvss_score, fixed_version, known_exploited, kev_added_at
 FROM agent_findings
 WHERE agent_id = @agent_id
   AND (sqlc.narg('source_name')::text IS NULL OR source_name = sqlc.narg('source_name')::text)
@@ -134,7 +135,8 @@ LIMIT @page_limit OFFSET @page_offset;
 -- The findings that alert: known exploited and with a fix. cves are only the
 -- ids that are in the catalog.
 SELECT a.id AS agent_id, a.hostname, a.os_id, f.source_name, f.installed_version, f.packages,
-       ARRAY(SELECT k.cve FROM kev_entries k WHERE k.cve = ANY(f.cve_ids) ORDER BY k.cve)::text[] AS cves
+       ARRAY(SELECT k.cve FROM kev_entries k
+             WHERE k.cve = ANY(f.cve_ids) AND k.cve <> ALL(f.kev_ignored) ORDER BY k.cve)::text[] AS cves
 FROM agent_findings f
 JOIN agents a ON a.id = f.agent_id
 WHERE f.known_exploited AND f.fixed_version IS NOT NULL
