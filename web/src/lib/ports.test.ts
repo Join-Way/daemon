@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ListeningPortOut } from "@/api/client";
-import { addressText, groupPorts, usualService } from "./ports";
+import { addressText, groupPorts, portsNoLongerReported, portsSent, usualService } from "./ports";
 
 function port(
   number: number,
@@ -53,5 +53,27 @@ describe("usualService", () => {
     expect(usualService("udp", 443)).toBe("HTTP/3");
     expect(usualService("udp", 22)).toBeNull();
     expect(usualService("tcp", 4444)).toBeNull();
+  });
+});
+
+describe("how current the list is", () => {
+  const now = Date.parse("2026-12-22T10:11:00Z");
+  const sent = "2026-12-22T10:00:00Z";
+
+  it("does not read like a stale list on a host that sends only changes", () => {
+    expect(portsSent(sent, true, now)).toBe(
+      "checked with every heartbeat, sent when it changes (last 11m ago)",
+    );
+    expect(portsSent(null, true, now)).toBe("");
+  });
+
+  it("says when the running agent stopped reporting ports", () => {
+    expect(portsNoLongerReported("ok", {})).toBe(true);
+    expect(portsNoLongerReported("error", {})).toBe(true);
+    // false is an agent that reports them and could not read the table.
+    expect(portsNoLongerReported("ok", { listening_ports: false })).toBe(false);
+    expect(portsNoLongerReported("ok", { listening_ports: true })).toBe(false);
+    expect(portsNoLongerReported("not_reported", {})).toBe(false);
+    expect(portsSent(sent, false, now)).toBe("last sent 11m ago");
   });
 });

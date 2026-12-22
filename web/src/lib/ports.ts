@@ -1,5 +1,6 @@
 /** Listening ports of a server: grouping and the wording about them. */
-import type { ListeningPortOut, PortProtocol, PortScope } from "@/api/client";
+import type { AgentPorts, ListeningPortOut, PortProtocol, PortScope } from "@/api/client";
+import { formatAgo } from "@/lib/format";
 
 /** One port as shown: the addresses of the same reach are one row. */
 export type PortRow = {
@@ -113,6 +114,31 @@ const UDP: Record<number, string> = {
  */
 export function usualService(protocol: PortProtocol, port: number): string | null {
   return (protocol === "tcp" ? TCP : UDP)[port] ?? null;
+}
+
+/**
+ * When the list was last sent. The agent reads the ports on every heartbeat and
+ * sends them only when they changed or with the inventory, so an old time on a
+ * reporting host does not mean an old list. reports is false when the running
+ * agent does not read ports at all.
+ */
+export function portsSent(reportedAt: string | null, reports: boolean, now: number): string {
+  if (!reportedAt) return "";
+  const ago = formatAgo(reportedAt, now);
+  return reports
+    ? `checked with every heartbeat, sent when it changes (last ${ago})`
+    : `last sent ${ago}`;
+}
+
+/**
+ * Whether ports were reported once and the agent that runs now does not report
+ * them, after a downgrade for example. The stored list then stays as it was.
+ */
+export function portsNoLongerReported(
+  status: AgentPorts["status"],
+  capabilities: Record<string, unknown>,
+): boolean {
+  return status !== "not_reported" && !("listening_ports" in capabilities);
 }
 
 export const PORTS_NOT_SEEN =

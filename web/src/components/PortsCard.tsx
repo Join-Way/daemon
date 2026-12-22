@@ -4,8 +4,15 @@ import { api, UnauthorizedError } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatAgo } from "@/lib/format";
-import { addressText, groupPorts, PORTS_NOT_SEEN, type PortRow, usualService } from "@/lib/ports";
+import {
+  addressText,
+  groupPorts,
+  PORTS_NOT_SEEN,
+  type PortRow,
+  portsNoLongerReported,
+  portsSent,
+  usualService,
+} from "@/lib/ports";
 
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
 
@@ -74,7 +81,17 @@ function Group({
 }
 
 /** What one server listens on. */
-export function PortsCard({ token, id, now }: { token: string; id: string; now: number }) {
+export function PortsCard({
+  token,
+  id,
+  capabilities,
+  now,
+}: {
+  token: string;
+  id: string;
+  capabilities: Record<string, unknown>;
+  now: number;
+}) {
   const [showLoopback, setShowLoopback] = useState(false);
   const queryClient = useQueryClient();
   const result = useQuery({
@@ -96,6 +113,8 @@ export function PortsCard({ token, id, now }: { token: string; id: string; now: 
   });
   const data = result.data;
   const groups = groupPorts(data?.ports ?? []);
+  const stale = data !== undefined && portsNoLongerReported(data.status, capabilities);
+  const sent = portsSent(data?.reported_at ?? null, !stale, now);
   const onExpect = (row: PortRow) => expect.mutate(row);
   const shared = { pending: expect.isPending, onExpect };
 
@@ -105,7 +124,7 @@ export function PortsCard({ token, id, now }: { token: string; id: string; now: 
         <CardTitle>Listening ports</CardTitle>
         <CardDescription>
           TCP and UDP ports that accept traffic
-          {data?.reported_at ? ` · reported ${formatAgo(data.reported_at, now)}` : ""}
+          {sent && ` · ${sent}`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -119,6 +138,12 @@ export function PortsCard({ token, id, now }: { token: string; id: string; now: 
               Retry
             </Button>
           </div>
+        )}
+        {stale && (
+          <p className="text-sm text-warn-text" role="status">
+            The agent on this server no longer reports its ports (an older daemon-agent?), so this
+            list is out of date and new ports are not noticed. Upgrade it on this server.
+          </p>
         )}
         {data?.status === "not_reported" && (
           <p className="text-sm" role="status">
@@ -137,7 +162,7 @@ export function PortsCard({ token, id, now }: { token: string; id: string; now: 
             This server listens on more ports than daemon keeps, so the list is incomplete.
           </p>
         )}
-        {data?.status === "ok" && data.ports.length === 0 && (
+        {data?.status === "ok" && !stale && data.ports.length === 0 && (
           <p className="text-sm">Nothing listens on this server.</p>
         )}
         {expect.isError && (
