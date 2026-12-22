@@ -334,6 +334,6 @@ The Python server was never deployed and never held real data, so there is **not
 
 ## Before going public
 
-Done: LICENSE files, the threat-model doc, signed releases.
+Done: LICENSE files, the threat-model doc, signed releases, README with a quick start, CONTRIBUTING.md, SECURITY.md (reports go through GitHub Security Advisories), Dependabot.
 
-Still to do: README with a 5-minute install and a demo GIF, CONTRIBUTING.md, CLA, **SECURITY.md** (private disclosure address, response SLA, GitHub Security Advisories enabled), Dependabot/Renovate. Pick a searchable name: "daemon" is the working name.
+Still to do: a demo GIF in the README, CLA, a response SLA in SECURITY.md, turn on private vulnerability reporting in the repository settings (GitHub offers it for public repositories only). Pick a searchable name: "daemon" is the working name.
