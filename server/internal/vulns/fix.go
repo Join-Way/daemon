@@ -11,8 +11,11 @@ const maxFixNames = 500
 // packageNameRe is what a dpkg, rpm or apk package name may look like. The
 // names come from the monitored host and an administrator pastes the command
 // into a root shell, so nothing a shell or the package manager would read as
-// anything but a name is allowed, including a leading "-".
-var packageNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$`)
+// anything but a name is allowed: no leading "-", which is an option, and no
+// trailing "-", which apt reads as "remove this package". A trailing "+" stays
+// (g++, libstdc++): for an existing name apt installs that package, and
+// otherwise --only-upgrade keeps it from installing anything new.
+var packageNameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9+._-]{0,126}[A-Za-z0-9+._])?$`)
 
 // debImageRe matches the packages of one kernel build, such as
 // linux-image-6.1.0-9-amd64. A newer kernel is a new package, so upgrading

@@ -22,6 +22,12 @@ func TestFixCommand(t *testing.T) {
 		{"debian", nil, "", false},
 		{"debian", []string{"ok", "a; rm -rf /"}, "", false},
 		{"debian", []string{"$(id)"}, "", false},
+		// "apt-get install gzip-" removes gzip, even with --only-upgrade.
+		{"debian", []string{"ok", "gzip-"}, "", false},
+		{"ubuntu", []string{"sed-"}, "", false},
+		{"rocky", []string{"openssl-"}, "", false},
+		// "+" ends real names; with --only-upgrade it installs nothing new.
+		{"debian", []string{"g++"}, "sudo apt-get update && sudo apt-get install --only-upgrade g++", false},
 		{"debian", []string{"a`id`"}, "", false},
 		{"debian", []string{"-oAPT::Update::Pre-Invoke::=id"}, "", false},
 		{"rocky", []string{"--setopt=x"}, "", false},
