@@ -22,6 +22,8 @@ import {
   usedPercent,
 } from "@/lib/format";
 import { serverHref } from "@/lib/route";
+import { fleetCounts, KEV_NOT_LOADED, NO_COUNTS_REASON } from "@/lib/vulnerabilities";
+import { ExploitedBadge } from "./ExploitedBadge";
 import { levelClass } from "./levels";
 import { Sparkline } from "./MetricChart";
 
@@ -142,6 +144,39 @@ function Updates({ agent, now }: { agent: AgentSummary; now: number }) {
   );
 }
 
+/** Only what is urgent; the server page has every finding. */
+function Vulnerabilities({ agent }: { agent: AgentSummary }) {
+  const summary = agent.vulnerabilities;
+  const counts = fleetCounts(summary);
+  if (summary.status !== "ok" || !counts) {
+    const reason = summary.status === "ok" ? "" : NO_COUNTS_REASON[summary.status];
+    return (
+      <span title={reason}>
+        <span aria-hidden>{dash}</span>
+        <span className="sr-only">{reason}</span>
+      </span>
+    );
+  }
+  const quiet = counts.exploited === 0 && counts.critical === 0;
+  // "none critical" must not read as "none exploited" without the catalog.
+  const unknown = !summary.kev_loaded && summary.total > 0;
+  if (quiet && !unknown) {
+    return <span className="text-xs text-muted-foreground">none critical</span>;
+  }
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {counts.exploited > 0 && <ExploitedBadge count={counts.exploited} />}
+      {counts.critical > 0 && <Badge variant="destructive">{counts.critical} critical</Badge>}
+      {quiet && <span className="text-xs text-muted-foreground">none critical</span>}
+      {unknown && (
+        <span className="text-xs text-warn-text" title={KEV_NOT_LOADED}>
+          exploited: unknown
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Row({
   agent,
   sparklines,
@@ -187,6 +222,9 @@ function Row({
       </TableCell>
       <TableCell>
         <Updates agent={agent} now={now} />
+      </TableCell>
+      <TableCell className="hidden lg:table-cell">
+        <Vulnerabilities agent={agent} />
       </TableCell>
       <TableCell className="text-right">
         <div className="flex flex-col items-end gap-1">
@@ -283,6 +321,9 @@ export function ServerTable({
             <TableHead>Memory</TableHead>
             <TableHead>Disk</TableHead>
             <TableHead>Updates</TableHead>
+            <TableHead className="hidden lg:table-cell" title="Known vulnerabilities">
+              CVEs
+            </TableHead>
             <TableHead className="text-right">Seen</TableHead>
           </TableRow>
         </TableHeader>
@@ -299,7 +340,7 @@ export function ServerTable({
           ))}
           {shown.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="text-center text-muted-foreground">
+              <TableCell colSpan={7} className="text-center text-muted-foreground">
                 No server matches.
               </TableCell>
             </TableRow>

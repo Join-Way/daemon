@@ -44,6 +44,8 @@ services:
       DAEMON_TELEGRAM_CHAT_ID: ${DAEMON_TELEGRAM_CHAT_ID:-}
       DAEMON_ALERT_LANGUAGE: ${DAEMON_ALERT_LANGUAGE:-en}
       DAEMON_API_DOCS: ${DAEMON_API_DOCS:-true}
+      # Matching packages against api.osv.dev and CISA KEV; false sends nothing.
+      DAEMON_VULN_SCAN: ${DAEMON_VULN_SCAN:-true}
       # Alert thresholds (deploy/README.md, "Telegram alerts").
       DAEMON_CHECK_FAILURES_TO_DOWN: ${DAEMON_CHECK_FAILURES_TO_DOWN:-2}
       DAEMON_CERT_WARN_DAYS: ${DAEMON_CERT_WARN_DAYS:-14}

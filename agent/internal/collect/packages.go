@@ -19,6 +19,10 @@ type Package struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Arch    string `json:"arch"`
+	// SourceName is the source package (apk: origin) and SourceVersion its
+	// version. Both are empty when equal to Name and Version (ADR-0006).
+	SourceName    string `json:"source_name,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
 }
 
 // Package manager identifiers, also reported as the "packages" capability.
@@ -30,10 +34,10 @@ const (
 )
 
 // DpkgQueryFormat is the dpkg-query -f format ParseDpkg expects.
-const DpkgQueryFormat = `${Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\n`
+const DpkgQueryFormat = `${Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\t${source:Package}\t${source:Version}\n`
 
 // RPMQueryFormat is the rpm --qf format ParseRPM expects.
-const RPMQueryFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\n`
+const RPMQueryFormat = `%{NAME}\t%{EPOCH}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n`
 
 // ParseDpkg parses dpkg-query output in DpkgQueryFormat. Only fully installed
 // packages ("ii") are kept: "rc" means removed with config files left behind.
@@ -48,7 +52,11 @@ func ParseDpkg(r io.Reader) ([]Package, error) {
 		if !strings.HasPrefix(f[3], "ii") {
 			continue
 		}
-		out = append(out, Package{Name: f[0], Version: f[1], Arch: f[2]})
+		p := Package{Name: f[0], Version: f[1], Arch: f[2]}
+		if len(f) >= 6 {
+			p.setSource(f[4], f[5])
+		}
+		out = append(out, p)
 	}
 	return sortPackages(out), sc.Err()
 }
@@ -73,9 +81,49 @@ func ParseRPM(r io.Reader) ([]Package, error) {
 		if epoch != none && epoch != "" && epoch != "0" {
 			v = epoch + ":" + v
 		}
-		out = append(out, Package{Name: name, Version: v, Arch: arch})
+		p := Package{Name: name, Version: v, Arch: arch}
+		if len(f) >= 6 {
+			if src, srcVersion, ok := parseSourceRPM(f[5]); ok {
+				// The source epoch is unknown, so a source version that
+				// matches the package's is left empty: the package version,
+				// with its epoch, then stands for both.
+				if srcVersion == version+"-"+release {
+					srcVersion = ""
+				}
+				p.setSource(src, srcVersion)
+			}
+		}
+		out = append(out, p)
 	}
 	return sortPackages(out), sc.Err()
+}
+
+// parseSourceRPM splits "name-version-release.src.rpm" (or ".nosrc.rpm") into
+// the name and "version-release". The name may contain dashes.
+func parseSourceRPM(s string) (name, version string, ok bool) {
+	base, ok := strings.CutSuffix(s, ".src.rpm")
+	if !ok {
+		base, ok = strings.CutSuffix(s, ".nosrc.rpm")
+	}
+	if !ok {
+		return "", "", false
+	}
+	parts := strings.Split(base, "-")
+	if len(parts) < 3 {
+		return "", "", false
+	}
+	n := len(parts) - 2
+	return strings.Join(parts[:n], "-"), strings.Join(parts[n:], "-"), true
+}
+
+// setSource records the source package, leaving out what repeats the package.
+func (p *Package) setSource(name, version string) {
+	if name != p.Name {
+		p.SourceName = name
+	}
+	if version != p.Version {
+		p.SourceVersion = version
+	}
 }
 
 // ParseAPK parses `apk list --installed`. Lines look like
@@ -99,7 +147,14 @@ func ParseAPK(r io.Reader) ([]Package, error) {
 		}
 		name := strings.Join(parts[:len(parts)-2], "-")
 		version := strings.Join(parts[len(parts)-2:], "-")
-		out = append(out, Package{Name: name, Version: version, Arch: f[1]})
+		p := Package{Name: name, Version: version, Arch: f[1]}
+		// The origin is built at the same version as its subpackages.
+		if len(f) >= 3 {
+			if origin, ok := strings.CutPrefix(f[2], "{"); ok {
+				p.setSource(strings.TrimSuffix(origin, "}"), version)
+			}
+		}
+		out = append(out, p)
 	}
 	return sortPackages(out), sc.Err()
 }

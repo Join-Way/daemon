@@ -14,6 +14,10 @@ import (
 // its own, so retention never holds long locks or bloats one transaction.
 const RetentionBatch = 10_000
 
+// UnusedVulnRecordDays is how long a cached vulnerability record that no host
+// refers to is kept.
+const UnusedVulnRecordDays = 90
+
 // RunRetention deletes rows older than their tier's retention period and
 // returns how many it deleted per table.
 func RunRetention(ctx context.Context, pool *pgxpool.Pool, c config.Config, now time.Time) (map[string]int64, error) {
@@ -39,6 +43,9 @@ func RunRetention(ctx context.Context, pool *pgxpool.Pool, c config.Config, now 
 		{"inventory_events", func(cutoff time.Time) (int64, error) {
 			return q.DeleteInventoryEventsBefore(ctx, db.DeleteInventoryEventsBeforeParams{Cutoff: cutoff, Batch: RetentionBatch})
 		}, c.RetentionInventoryDays},
+		{"vulnerability_records", func(cutoff time.Time) (int64, error) {
+			return q.DeleteUnusedVulnRecords(ctx, db.DeleteUnusedVulnRecordsParams{Cutoff: cutoff, Batch: RetentionBatch})
+		}, UnusedVulnRecordDays},
 	}
 	deleted := map[string]int64{}
 	for _, s := range steps {

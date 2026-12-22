@@ -25,7 +25,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	}
 	var tables int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables
-		WHERE table_schema = current_schema() AND table_name IN ('agents', 'heartbeats', 'checks', 'alerts')`).Scan(&tables); err != nil {
+		WHERE table_schema = current_schema() AND table_name IN ('agents', 'heartbeats', 'checks', 'alerts',
+			'vulnerability_records', 'agent_vulnerabilities', 'kev_entries', 'kev_feed')`).Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
 	if tables != 0 {

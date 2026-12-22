@@ -20,11 +20,16 @@ import (
 	"github.com/join-way/daemon/server/internal/checks"
 	"github.com/join-way/daemon/server/internal/config"
 	"github.com/join-way/daemon/server/internal/db"
+	"github.com/join-way/daemon/server/internal/vulns"
 )
 
 // QueueChecks runs site probes, apart from the default queue so that slow
 // sites never delay alerts.
 const QueueChecks = "checks"
+
+// QueueVulns runs vulnerability scans, one at a time: polite to OSV, and apart
+// from the default queue so that a long scan never delays alerts.
+const QueueVulns = "vulns"
 
 // Intervals of the periodic jobs.
 const (
@@ -33,6 +38,9 @@ const (
 	EveryDeliver       = 5 * time.Second
 	EveryRollup        = 5 * time.Minute
 	EveryRetention     = time.Hour
+	EveryVulnScan      = time.Minute
+	// The catalog is read once a day; a failed read is retried this often.
+	EveryKEVCheck = time.Hour
 )
 
 const (
@@ -46,8 +54,12 @@ type Deps struct {
 	Config config.Config
 	Probes Probes
 	Sender alerts.Sender // nil when Telegram is not configured
-	Log    *slog.Logger
-	Now    func() time.Time
+	// OSV and KEV are the vulnerability data sources; nil means the public
+	// ones. Neither is used when Config.VulnScan is false.
+	OSV *vulns.OSVClient
+	KEV *vulns.KEVClient
+	Log *slog.Logger
+	Now func() time.Time
 }
 
 // DefaultProbes are the real network probes.
@@ -82,22 +94,32 @@ func NewClient(d Deps) (*river.Client[pgx.Tx], error) {
 			func() (river.JobArgs, *river.InsertOpts) { return args, nil },
 			&river.PeriodicJobOpts{RunOnStart: true})
 	}
+	queues := map[string]river.QueueConfig{
+		river.QueueDefault: {MaxWorkers: 4},
+		QueueChecks:        {MaxWorkers: 10},
+	}
+	jobs := []*river.PeriodicJob{
+		periodic(EveryEnqueueChecks, EnqueueChecksArgs{}),
+		periodic(EveryEvaluate, EvaluateAlertsArgs{}),
+		periodic(EveryDeliver, DeliverNotificationsArgs{}),
+		periodic(EveryRollup, RollupArgs{}),
+		periodic(EveryRetention, RetentionArgs{}),
+	}
+	// Switched off, nothing is registered, so nothing can reach the network.
+	if d.Config.VulnScan {
+		scanner := newScanner(d)
+		river.AddWorker(workers, &vulnScanWorker{scanner: scanner, d: d})
+		river.AddWorker(workers, &kevWorker{scanner: scanner})
+		queues[QueueVulns] = river.QueueConfig{MaxWorkers: 1}
+		jobs = append(jobs, periodic(EveryVulnScan, VulnScanArgs{}), periodic(EveryKEVCheck, RefreshKEVArgs{}))
+	}
 	return river.NewClient(riverpgxv5.New(d.Pool), &river.Config{
 		// River reports routine progress at INFO every few seconds; our
 		// workers log what matters themselves.
-		Logger: slog.New(minLevel{Handler: d.Log.Handler(), min: slog.LevelWarn}),
-		Queues: map[string]river.QueueConfig{
-			river.QueueDefault: {MaxWorkers: 4},
-			QueueChecks:        {MaxWorkers: 10},
-		},
-		Workers: workers,
-		PeriodicJobs: []*river.PeriodicJob{
-			periodic(EveryEnqueueChecks, EnqueueChecksArgs{}),
-			periodic(EveryEvaluate, EvaluateAlertsArgs{}),
-			periodic(EveryDeliver, DeliverNotificationsArgs{}),
-			periodic(EveryRollup, RollupArgs{}),
-			periodic(EveryRetention, RetentionArgs{}),
-		},
+		Logger:       slog.New(minLevel{Handler: d.Log.Handler(), min: slog.LevelWarn}),
+		Queues:       queues,
+		Workers:      workers,
+		PeriodicJobs: jobs,
 		// Frequent periodic jobs would fill river_job; keep finished ones briefly.
 		CompletedJobRetentionPeriod: time.Hour,
 	})
@@ -191,6 +213,7 @@ func Thresholds(c config.Config) alerts.Thresholds {
 	return alerts.Thresholds{
 		OfflineAfter: c.OfflineAfter, CertWarnDays: c.CertWarnDays, DomainWarnDays: c.DomainWarnDays,
 		SecurityUpdateWarnDays: c.SecurityUpdateWarnDays, RebootWarnDays: c.RebootWarnDays,
+		VulnScan:    c.VulnScan,
 		DiskWarnPct: c.DiskWarnPct, DiskCritPct: c.DiskCritPct,
 	}
 }

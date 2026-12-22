@@ -154,6 +154,12 @@ func (s *Server) ListAgentPackages(ctx context.Context, req ListAgentPackagesReq
 	for i, p := range stored {
 		arch := p.Arch
 		out[i] = protocol.Package{Name: p.Name, Version: p.Version, Arch: &arch}
+		if p.SourceName != "" {
+			out[i].SourceName = &p.SourceName
+		}
+		if p.SourceVersion != "" {
+			out[i].SourceVersion = &p.SourceVersion
+		}
 	}
 	return ListAgentPackages200JSONResponse{Packages: out, UpdatedAt: utcPtr(row.PackagesUpdatedAt)}, nil
 }

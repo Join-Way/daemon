@@ -189,6 +189,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{agent_id}/vulnerabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Known vulnerabilities of one host, grouped by source package. */
+        get: operations["listAgentVulnerabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agent_id}/vulnerability-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Single vulnerabilities of one host, a page at a time.
+         * @description Known exploited first, then by severity, CVSS score (highest first,
+         *     none last) and id. A host with status pending, unsupported or disabled
+         *     has none.
+         */
+        get: operations["listAgentVulnerabilityFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/checks": {
         parameters: {
             query?: never;
@@ -259,6 +298,16 @@ export interface components {
             kernel: string;
             arch: string;
             agent_version: string;
+            /**
+             * @description ID from os-release, for example "debian"; empty when unknown.
+             * @default
+             */
+            os_id: string;
+            /**
+             * @description VERSION_ID from os-release, for example "12" or "24.04"; empty when unknown.
+             * @default
+             */
+            os_version_id: string;
         };
         Metrics: {
             /** Format: int64 */
@@ -281,6 +330,19 @@ export interface components {
             version: string;
             /** @default  */
             arch: string;
+            /**
+             * @description Source package (apk: origin) this package was built from. Empty
+             *     means the same as name.
+             * @default
+             */
+            source_name: string;
+            /**
+             * @description Version of the source package. Empty means the same as version.
+             *     For RPM it is version-release without an epoch, because the
+             *     source epoch is not recorded in an installed package.
+             * @default
+             */
+            source_version: string;
         };
         /** @description One pending update of an installed (or newly pulled-in) package. */
         PackageUpdate: {
@@ -439,6 +501,118 @@ export interface components {
              * @description When the pending reboot was first reported; null when none is pending.
              */
             reboot_required_since: string | null;
+            vulnerabilities: components["schemas"]["VulnerabilitySummary"];
+        };
+        /**
+         * @description ok: scanned. pending: not scanned yet. unsupported: the distribution
+         *     is not supported, or the vulnerability data has no records for this
+         *     release; that is not the same as having no vulnerabilities.
+         *     disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
+         *     the last scan failed and the findings are from the last successful one.
+         * @enum {string}
+         */
+        VulnerabilityStatus: "ok" | "pending" | "unsupported" | "disabled" | "error";
+        /**
+         * @description Counts of findings (one per source package and vulnerability record).
+         *     With status error they are those of the last successful scan; with
+         *     pending, unsupported and disabled they are all 0.
+         */
+        VulnerabilitySummary: {
+            /** @description The CISA catalog has been read. While false, no finding is marked as exploited. */
+            kev_loaded: boolean;
+            status: components["schemas"]["VulnerabilityStatus"];
+            /**
+             * Format: date-time
+             * @description Last successful scan.
+             */
+            scanned_at: string | null;
+            total: number;
+            critical: number;
+            high: number;
+            /** @description Findings listed in CISA KEV. */
+            known_exploited: number;
+            /** @description Findings with a fixed version. */
+            fixable: number;
+            /** @description Findings listed in CISA KEV that have a fixed version. These raise alerts. */
+            exploited_fixable: number;
+        };
+        /** @description One vulnerability of one source package on a host. */
+        Vulnerability: {
+            /** @description OSV id. */
+            id: string;
+            cve_ids: string[];
+            summary: string;
+            /**
+             * @description The distribution's own rating where it has one, otherwise from CVSS.
+             * @enum {string}
+             */
+            severity: "critical" | "high" | "medium" | "low" | "unknown";
+            /** Format: double */
+            cvss_score: number | null;
+            source_name: string;
+            installed_version: string;
+            /** @description null means there is no fix yet, or only in another RPM module stream than the installed one. */
+            fixed_version: string | null;
+            /** @description Installed binary packages affected. */
+            packages: string[];
+            /** @description Listed in CISA KEV. */
+            known_exploited: boolean;
+            /** Format: date-time */
+            kev_added_at: string | null;
+            url: string;
+            /** Format: date-time */
+            first_seen_at: string;
+        };
+        /** @description The findings of one source package. */
+        VulnerablePackage: {
+            source_name: string;
+            installed_version: string;
+            /** @description Installed binary packages affected. */
+            packages: string[];
+            total: number;
+            critical: number;
+            high: number;
+            known_exploited: number;
+            fixable: number;
+            /**
+             * @description Shell command that upgrades the fixable packages; null when nothing
+             *     is fixable or a package name is not safe to put in a command.
+             */
+            fix_command: string | null;
+            /** @description The command upgrades a kernel, which takes effect after a reboot. */
+            needs_reboot: boolean;
+        };
+        VulnerabilityList: {
+            status: components["schemas"]["VulnerabilityStatus"];
+            /**
+             * Format: date-time
+             * @description Last successful scan.
+             */
+            scanned_at: string | null;
+            /** @description Why the last scan failed. */
+            error: string | null;
+            summary: components["schemas"]["VulnerabilitySummary"];
+            /**
+             * Format: date-time
+             * @description When the CISA catalog was last read; null means nothing is marked as exploited yet.
+             */
+            kev_updated_at: string | null;
+            /**
+             * @description The findings include the running kernel. False when no installed
+             *     package matches it (a custom kernel, a container), and when there
+             *     is no scan.
+             */
+            kernel_checked: boolean;
+            /**
+             * @description Ordered by exploited findings with a fix, exploited, critical, high
+             *     and total.
+             */
+            packages: components["schemas"]["VulnerablePackage"][];
+        };
+        VulnerabilityFindings: {
+            /** @description Findings that match, over all pages. */
+            total: number;
+            vulnerabilities: components["schemas"]["Vulnerability"][];
         };
         AgentList: {
             agents: components["schemas"]["AgentSummary"][];
@@ -630,7 +804,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required" | "disk_usage";
+            kind: "agent_offline" | "site_down" | "cert_expiring" | "domain_expiring" | "security_updates" | "reboot_required" | "disk_usage" | "exploited_vulnerabilities";
             /** @enum {string} */
             severity: "warning" | "critical";
             subject: string;
@@ -969,6 +1143,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricSeries"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooManyAttempts"];
+        };
+    };
+    listAgentVulnerabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan state and the vulnerable packages of the last successful scan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+            429: components["responses"]["TooManyAttempts"];
+        };
+    };
+    listAgentVulnerabilityFindings: {
+        parameters: {
+            query?: {
+                /** @description Only the findings of this source package. */
+                source_name?: string;
+                filter?: "all" | "fixable" | "exploited";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityFindings"];
                 };
             };
             401: components["responses"]["Unauthorized"];

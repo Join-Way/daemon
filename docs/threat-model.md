@@ -92,7 +92,8 @@ On every heartbeat:
 On the first heartbeat, then hourly and right after the host's package state
 changes:
 
-- the package list (name, version, architecture);
+- the package list (name, version, architecture, and the source package and
+  its version where they differ);
 - pending updates: package manager, installed and candidate version,
   repository, security flag, age of the package lists, and the error text if
   they could not be read;
@@ -106,8 +107,33 @@ lines or raw log lines.
 - **Telegram**, if configured: alert messages with the host or site name, the
   site URL, error texts, package names, disk usage and times. Anyone in that
   chat, and Telegram itself, can read them.
+- **Vulnerability matching** (ADR-0006, on by default): `api.osv.dev` gets
+  the distribution and release, and the names and versions of installed
+  packages, then requests for single records by id. **Names of private,
+  in-house packages are sent too**: the server cannot tell them from public
+  ones, and a name can reveal a client or a product. It gets no hostname, IP of
+  a monitored host, agent id or token. What OSV (run by Google) can learn: the
+  control plane's address, and which package versions run behind it, including
+  that they are unpatched. `www.cisa.gov` only serves the exploited catalog
+  and is told nothing. `DAEMON_VULN_SCAN=false` makes the server send neither
+  request.
 - **Site checks:** requests to the sites the admin added. For domain expiry
   the domain name goes to IANA, the registry's RDAP server or a WHOIS server.
+
+## Vulnerability data is untrusted
+
+Package names come from monitored hosts and records come from the network.
+Sizes and lengths are bounded, raw records are not stored, and advisory links
+are built from the record id. The **fix command** shown on the dashboard and in
+Telegram is meant to be pasted into a root shell. It is assembled by the server
+from a fixed template and the installed package names, and only when every name
+is a plain package name; no text from OSV is part of it. A compromised or
+dishonest host can still report odd package names that pass that rule and so
+appear in its own command: read a command before running it. The targets and
+matches of one host are capped, so invented packages cannot make the server
+use memory without bound. Findings depend on
+OSV being right and complete: a missing or withheld record hides a
+vulnerability, so an empty list is not proof of safety.
 
 ## The control plane's surface
 

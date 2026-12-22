@@ -12,6 +12,16 @@ export type AgentDetail = Schemas["AgentDetail"];
 export type UpdateStatus = Schemas["UpdateStatus"];
 export type PackageUpdateOut = Schemas["PackageUpdateOut"];
 export type PackageList = Schemas["PackageList"];
+export type Vulnerability = Schemas["Vulnerability"];
+export type VulnerabilityList = Schemas["VulnerabilityList"];
+export type VulnerabilityFindings = Schemas["VulnerabilityFindings"];
+export type FindingFilter = NonNullable<
+  NonNullable<
+    paths["/api/v1/agents/{agent_id}/vulnerability-findings"]["get"]["parameters"]["query"]
+  >["filter"]
+>;
+export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
+export type VulnerablePackage = Schemas["VulnerablePackage"];
 export type InventoryEvent = Schemas["InventoryEvent"];
 export type InventoryEventList = Schemas["InventoryEventList"];
 export type MetricSeries = Schemas["MetricSeries"];
@@ -80,6 +90,34 @@ export const api = {
     request<AgentDetail>(token, "GET", `/api/v1/agents/${id}`, undefined, signal),
   agentPackages: (token: string, id: string, signal?: AbortSignal) =>
     request<PackageList>(token, "GET", `/api/v1/agents/${id}/packages`, undefined, signal),
+  agentVulnerabilities: (token: string, id: string, signal?: AbortSignal) =>
+    request<VulnerabilityList>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/vulnerabilities`,
+      undefined,
+      signal,
+    ),
+  agentFindings: (
+    token: string,
+    id: string,
+    page: { source_name: string; filter: FindingFilter; limit: number; offset: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({
+      source_name: page.source_name,
+      filter: page.filter,
+      limit: String(page.limit),
+      offset: String(page.offset),
+    });
+    return request<VulnerabilityFindings>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/vulnerability-findings?${query}`,
+      undefined,
+      signal,
+    );
+  },
   agentEvents: (token: string, id: string, signal?: AbortSignal) =>
     request<InventoryEventList>(
       token,

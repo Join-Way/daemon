@@ -3,24 +3,28 @@
 > Working name. Monitoring, security watch and self-verifying backups for
 > agencies that run many client projects on their own servers.
 
-**Status: early development.** The first module, Hangar, works end to end; the
-other two are not started. It has not run on a real server yet, so do not rely
+**Status: early development.** The first module, Hangar, works end to end. Of
+Дежурный only CVE matching is built; RestoreRunner is not started. It has not run on a real server yet, so do not rely
 on it in production. See the [roadmap](AGENTS.md#roadmap).
 
 ## Modules
 
 1. **Hangar** (built): one dashboard for every client server, covering health, uptime, SSL and domain expiry, and pending package updates.
-2. **Дежурный (on-call)** (planned): read-only security watch with CVE matching (OSV, CISA KEV) and login/baseline anomaly alerts.
+2. **Дежурный (on-call)** (started): read-only security watch. CVE matching (OSV, CISA KEV) is built; login and baseline anomaly alerts are planned.
 3. **RestoreRunner** (planned): restic backups with automatic restore verification.
 
-What Hangar does today:
+What daemon does today:
 
 - **Servers:** online/offline, load, memory and disk with charts over time,
   the package list and its changes, pending updates (security and major ones
   marked) and whether a reboot is due.
 - **Sites:** uptime, TLS certificate expiry and domain expiry, checked by URL
   without an agent.
-- **Alerts:** offline server, site down, expiring certificate or domain,
+- **Vulnerabilities:** known CVEs of each server's installed packages
+  (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux), which of them are being
+  exploited, and the command that fixes them. Package names and versions are
+  sent to api.osv.dev; `DAEMON_VULN_SCAN=false` turns it off.
+- **Alerts:** an exploited vulnerability with a fix, offline server, site down, expiring certificate or domain,
   security updates or a reboot left pending, disk almost full. They go to
   Telegram in English or Russian and stay in the dashboard's history.
 

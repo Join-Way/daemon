@@ -79,6 +79,16 @@ func (q *Queries) DeleteAlertsByKey(ctx context.Context, keys []string) error {
 	return err
 }
 
+const deleteAlertsByPrefix = `-- name: DeleteAlertsByPrefix :exec
+DELETE FROM alerts WHERE starts_with(key, $1)
+`
+
+// For alerts with a variable last key part, such as one per source package.
+func (q *Queries) DeleteAlertsByPrefix(ctx context.Context, prefix string) error {
+	_, err := q.db.Exec(ctx, deleteAlertsByPrefix, prefix)
+	return err
+}
+
 const listAgentDiskUsage = `-- name: ListAgentDiskUsage :many
 SELECT id, hostname, last_seen_at,
        (last_metrics->>'disk_total_bytes')::bigint AS disk_total_bytes,

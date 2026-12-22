@@ -11,28 +11,76 @@ import (
 )
 
 type Agent struct {
-	ID                  uuid.UUID
-	Hostname            string
-	Os                  string
-	Kernel              string
-	Arch                string
-	AgentVersion        string
-	TokenHash           string
-	CreatedAt           time.Time
-	LastSeenAt          *time.Time
-	LastMetrics         []byte
-	Capabilities        []byte
-	Packages            []byte
-	PackageCount        *int32
-	PackagesUpdatedAt   *time.Time
-	PackageManager      *string
-	UpdatesCheckedAt    *time.Time
-	UpdatesListedAt     *time.Time
-	UpdatesError        *string
-	PackageMetadataAt   *time.Time
-	RebootRequired      *bool
-	RebootReasons       []byte
-	RebootRequiredSince *time.Time
+	ID                   uuid.UUID
+	Hostname             string
+	Os                   string
+	Kernel               string
+	Arch                 string
+	AgentVersion         string
+	TokenHash            string
+	CreatedAt            time.Time
+	LastSeenAt           *time.Time
+	LastMetrics          []byte
+	Capabilities         []byte
+	Packages             []byte
+	PackageCount         *int32
+	PackagesUpdatedAt    *time.Time
+	PackageManager       *string
+	UpdatesCheckedAt     *time.Time
+	UpdatesListedAt      *time.Time
+	UpdatesError         *string
+	PackageMetadataAt    *time.Time
+	RebootRequired       *bool
+	RebootReasons        []byte
+	RebootRequiredSince  *time.Time
+	OsID                 *string
+	OsVersionID          *string
+	VulnInputRev         int64
+	VulnAttemptedRev     *int64
+	VulnAttemptedAt      *time.Time
+	VulnScannedAt        *time.Time
+	VulnNextScanAt       *time.Time
+	VulnFailures         int32
+	VulnError            *string
+	VulnEcosystem        *string
+	VulnUncovered        *string
+	VulnKernelChecked    bool
+	VulnTotal            int32
+	VulnCritical         int32
+	VulnHigh             int32
+	VulnKnownExploited   int32
+	VulnFixable          int32
+	VulnExploitedFixable int32
+}
+
+type AgentFinding struct {
+	AgentID          uuid.UUID
+	SourceName       string
+	OsvID            string
+	InstalledVersion string
+	Packages         []string
+	FirstSeenAt      time.Time
+	CveIds           []string
+	Summary          string
+	Severity         string
+	CvssScore        *float64
+	FixedVersion     *string
+	KevIgnored       []string
+	KnownExploited   bool
+	KevAddedAt       *time.Time
+}
+
+type AgentVulnerability struct {
+	AgentID          uuid.UUID
+	SourceName       string
+	OsvID            string
+	Ecosystem        string
+	PackageName      string
+	InstalledVersion string
+	Packages         []string
+	FixUnreachable   bool
+	KevIgnored       []string
+	FirstSeenAt      time.Time
 }
 
 type Alert struct {
@@ -100,6 +148,18 @@ type InventoryEvent struct {
 	NewVersion *string
 }
 
+type KevEntry struct {
+	Cve        string
+	DateAdded  *time.Time
+	Name       string
+	Ransomware bool
+}
+
+type KevFeed struct {
+	ID        bool
+	UpdatedAt time.Time
+}
+
 type Metrics1h struct {
 	AgentID          uuid.UUID
 	Bucket           time.Time
@@ -148,4 +208,21 @@ type PackageUpdate struct {
 	Security         *bool
 	Major            bool
 	FirstSeenAt      time.Time
+}
+
+type VulnerabilityRecord struct {
+	OsvID          string
+	Ecosystem      string
+	PackageName    string
+	Modified       time.Time
+	RulesVersion   int32
+	CveIds         []string
+	Summary        string
+	Severity       string
+	CvssScore      *float64
+	FixedVersion   *string
+	Dropped        bool
+	KnownExploited bool
+	KevAddedAt     *time.Time
+	FetchedAt      time.Time
 }

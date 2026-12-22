@@ -37,16 +37,24 @@ var (
 )
 
 type env struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	url  string
+	t      *testing.T
+	pool   *pgxpool.Pool
+	url    string
+	server *Server
 }
 
 func testConfig() config.Config {
 	return config.Config{
 		EnrollToken: enrollToken, AdminToken: adminToken, OfflineAfter: 90 * time.Second,
-		CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30, AlertLanguage: "en",
+		CheckFailuresToDown: 2, CertWarnDays: 14, DomainWarnDays: 30, AlertLanguage: "en", VulnScan: true,
 	}
+}
+
+// testConfigForAlerts is what alert evaluation and retention are run with.
+func testConfigForAlerts() config.Config {
+	c := testConfig()
+	c.SecurityUpdateWarnDays, c.RebootWarnDays, c.DiskWarnPct, c.DiskCritPct = 3, 7, 80, 90
+	return c
 }
 
 func newEnv(t *testing.T) *env {
@@ -66,7 +74,7 @@ func newEnvAt(t *testing.T, now func() time.Time) *env {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, pool: pool, url: srv.URL}
+	return &env{t: t, pool: pool, url: srv.URL, server: s}
 }
 
 // do sends a request; body may be nil, a string (sent raw) or a value (sent as JSON).

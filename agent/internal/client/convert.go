@@ -10,7 +10,26 @@ import (
 
 // HostInfo converts collected host facts to the wire type.
 func HostInfo(h collect.Host) protocol.HostInfo {
-	return protocol.HostInfo{Hostname: h.Hostname, Os: h.OS, Kernel: h.Kernel, Arch: h.Arch, AgentVersion: h.AgentVersion}
+	return protocol.HostInfo{
+		Hostname: h.Hostname, Os: h.OS, Kernel: h.Kernel, Arch: h.Arch, AgentVersion: h.AgentVersion,
+		OsId: optional(h.OSID, maxOSField), OsVersionId: optional(h.OSVersionID, maxOSField),
+	}
+}
+
+// Limits of the optional fields in api/openapi.yaml.
+const (
+	maxOSField       = 64
+	maxSourceName    = 512
+	maxSourceVersion = 256
+)
+
+// optional leaves out an empty value, and one that does not fit: a cut-off
+// identifier or version would be wrong.
+func optional(s string, n int) *string {
+	if s == "" || len(s) > n {
+		return nil
+	}
+	return &s
 }
 
 // Metrics converts a collected sample to the wire type. Values beyond the
@@ -33,7 +52,11 @@ func Packages(pkgs []collect.Package) []protocol.Package {
 	out := make([]protocol.Package, len(pkgs))
 	for i, p := range pkgs {
 		arch := p.Arch
-		out[i] = protocol.Package{Name: p.Name, Version: p.Version, Arch: &arch}
+		out[i] = protocol.Package{
+			Name: p.Name, Version: p.Version, Arch: &arch,
+			SourceName:    optional(p.SourceName, maxSourceName),
+			SourceVersion: optional(p.SourceVersion, maxSourceVersion),
+		}
 	}
 	return out
 }

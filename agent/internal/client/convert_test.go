@@ -52,3 +52,23 @@ func TestUpdatesErrorIsShortened(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 }
+
+func TestOptionalSourceAndOSFields(t *testing.T) {
+	h := HostInfo(collect.Host{OSID: "debian", OSVersionID: strings.Repeat("1", 65)})
+	if h.OsId == nil || *h.OsId != "debian" || h.OsVersionId != nil {
+		t.Errorf("host = %+v", h)
+	}
+	got := Packages([]collect.Package{
+		{Name: "libssl3", Version: "3", SourceName: "openssl"},
+		{Name: "bash", Version: "5"},
+		{Name: "long", Version: "1", SourceName: strings.Repeat("n", 513), SourceVersion: strings.Repeat("1", 257)},
+	})
+	if got[0].SourceName == nil || *got[0].SourceName != "openssl" || got[0].SourceVersion != nil {
+		t.Errorf("libssl3 = %+v", got[0])
+	}
+	for _, p := range got[1:] {
+		if p.SourceName != nil || p.SourceVersion != nil {
+			t.Errorf("%s: want no source fields, got %+v", p.Name, p)
+		}
+	}
+}

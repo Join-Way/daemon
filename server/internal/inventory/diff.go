@@ -2,6 +2,8 @@
 package inventory
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 
 	"github.com/join-way/daemon/protocol"
@@ -19,6 +21,10 @@ type Package struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Arch    string `json:"arch"`
+	// Source package, empty when the same as Name and Version (ADR-0006).
+	// Diff ignores them: they describe a package, they do not change it.
+	SourceName    string `json:"source_name,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
 }
 
 // FromProtocol converts the heartbeat's package list (arch defaults to "").
@@ -29,8 +35,32 @@ func FromProtocol(in []protocol.Package) []Package {
 		if p.Arch != nil {
 			out[i].Arch = *p.Arch
 		}
+		if p.SourceName != nil {
+			out[i].SourceName = *p.SourceName
+		}
+		if p.SourceVersion != nil {
+			out[i].SourceVersion = *p.SourceVersion
+		}
 	}
 	return out
+}
+
+// Equal tells whether two snapshots hold the same packages in any order,
+// source fields included: those do not make an inventory event, but they do
+// change what a package is matched as.
+func Equal(a, b []Package) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	sorted := func(in []Package) []Package {
+		out := slices.Clone(in)
+		slices.SortFunc(out, func(x, y Package) int {
+			return cmp.Or(cmp.Compare(x.Name, y.Name), cmp.Compare(x.Arch, y.Arch), cmp.Compare(x.Version, y.Version),
+				cmp.Compare(x.SourceName, y.SourceName), cmp.Compare(x.SourceVersion, y.SourceVersion))
+		})
+		return out
+	}
+	return slices.Equal(sorted(a), sorted(b))
 }
 
 // Change is one difference between two snapshots.

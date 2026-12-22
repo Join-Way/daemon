@@ -51,13 +51,14 @@ func (e AgentSummaryStatus) Valid() bool {
 
 // Defines values for AlertOutKind.
 const (
-	AgentOffline    AlertOutKind = "agent_offline"
-	CertExpiring    AlertOutKind = "cert_expiring"
-	DiskUsage       AlertOutKind = "disk_usage"
-	DomainExpiring  AlertOutKind = "domain_expiring"
-	RebootRequired  AlertOutKind = "reboot_required"
-	SecurityUpdates AlertOutKind = "security_updates"
-	SiteDown        AlertOutKind = "site_down"
+	AgentOffline             AlertOutKind = "agent_offline"
+	CertExpiring             AlertOutKind = "cert_expiring"
+	DiskUsage                AlertOutKind = "disk_usage"
+	DomainExpiring           AlertOutKind = "domain_expiring"
+	ExploitedVulnerabilities AlertOutKind = "exploited_vulnerabilities"
+	RebootRequired           AlertOutKind = "reboot_required"
+	SecurityUpdates          AlertOutKind = "security_updates"
+	SiteDown                 AlertOutKind = "site_down"
 )
 
 // Valid indicates whether the value is a known member of the AlertOutKind enum.
@@ -70,6 +71,8 @@ func (e AlertOutKind) Valid() bool {
 	case DiskUsage:
 		return true
 	case DomainExpiring:
+		return true
+	case ExploitedVulnerabilities:
 		return true
 	case RebootRequired:
 		return true
@@ -84,16 +87,16 @@ func (e AlertOutKind) Valid() bool {
 
 // Defines values for AlertOutSeverity.
 const (
-	Critical AlertOutSeverity = "critical"
-	Warning  AlertOutSeverity = "warning"
+	AlertOutSeverityCritical AlertOutSeverity = "critical"
+	AlertOutSeverityWarning  AlertOutSeverity = "warning"
 )
 
 // Valid indicates whether the value is a known member of the AlertOutSeverity enum.
 func (e AlertOutSeverity) Valid() bool {
 	switch e {
-	case Critical:
+	case AlertOutSeverityCritical:
 		return true
-	case Warning:
+	case AlertOutSeverityWarning:
 		return true
 	default:
 		return false
@@ -102,19 +105,19 @@ func (e AlertOutSeverity) Valid() bool {
 
 // Defines values for CheckOutStatus.
 const (
-	Down    CheckOutStatus = "down"
-	Pending CheckOutStatus = "pending"
-	Up      CheckOutStatus = "up"
+	CheckOutStatusDown    CheckOutStatus = "down"
+	CheckOutStatusPending CheckOutStatus = "pending"
+	CheckOutStatusUp      CheckOutStatus = "up"
 )
 
 // Valid indicates whether the value is a known member of the CheckOutStatus enum.
 func (e CheckOutStatus) Valid() bool {
 	switch e {
-	case Down:
+	case CheckOutStatusDown:
 		return true
-	case Pending:
+	case CheckOutStatusPending:
 		return true
-	case Up:
+	case CheckOutStatusUp:
 		return true
 	default:
 		return false
@@ -123,16 +126,16 @@ func (e CheckOutStatus) Valid() bool {
 
 // Defines values for HealthStatus.
 const (
-	Ok          HealthStatus = "ok"
-	Unavailable HealthStatus = "unavailable"
+	HealthStatusOk          HealthStatus = "ok"
+	HealthStatusUnavailable HealthStatus = "unavailable"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case HealthStatusOk:
 		return true
-	case Unavailable:
+	case HealthStatusUnavailable:
 		return true
 	default:
 		return false
@@ -175,6 +178,60 @@ func (e MetricSeriesSource) Valid() bool {
 	case MetricSeriesSourceN5m:
 		return true
 	case MetricSeriesSourceRaw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VulnerabilitySeverity.
+const (
+	VulnerabilitySeverityCritical VulnerabilitySeverity = "critical"
+	VulnerabilitySeverityHigh     VulnerabilitySeverity = "high"
+	VulnerabilitySeverityLow      VulnerabilitySeverity = "low"
+	VulnerabilitySeverityMedium   VulnerabilitySeverity = "medium"
+	VulnerabilitySeverityUnknown  VulnerabilitySeverity = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the VulnerabilitySeverity enum.
+func (e VulnerabilitySeverity) Valid() bool {
+	switch e {
+	case VulnerabilitySeverityCritical:
+		return true
+	case VulnerabilitySeverityHigh:
+		return true
+	case VulnerabilitySeverityLow:
+		return true
+	case VulnerabilitySeverityMedium:
+		return true
+	case VulnerabilitySeverityUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VulnerabilityStatus.
+const (
+	VulnerabilityStatusDisabled    VulnerabilityStatus = "disabled"
+	VulnerabilityStatusError       VulnerabilityStatus = "error"
+	VulnerabilityStatusOk          VulnerabilityStatus = "ok"
+	VulnerabilityStatusPending     VulnerabilityStatus = "pending"
+	VulnerabilityStatusUnsupported VulnerabilityStatus = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the VulnerabilityStatus enum.
+func (e VulnerabilityStatus) Valid() bool {
+	switch e {
+	case VulnerabilityStatusDisabled:
+		return true
+	case VulnerabilityStatusError:
+		return true
+	case VulnerabilityStatusOk:
+		return true
+	case VulnerabilityStatusPending:
+		return true
+	case VulnerabilityStatusUnsupported:
 		return true
 	default:
 		return false
@@ -226,6 +283,27 @@ func (e GetAgentMetricsParamsRange) Valid() bool {
 	case GetAgentMetricsParamsRangeN7d:
 		return true
 	case GetAgentMetricsParamsRangeN90d:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAgentVulnerabilityFindingsParamsFilter.
+const (
+	FindingFilterAll       ListAgentVulnerabilityFindingsParamsFilter = "all"
+	FindingFilterExploited ListAgentVulnerabilityFindingsParamsFilter = "exploited"
+	FindingFilterFixable   ListAgentVulnerabilityFindingsParamsFilter = "fixable"
+)
+
+// Valid indicates whether the value is a known member of the ListAgentVulnerabilityFindingsParamsFilter enum.
+func (e ListAgentVulnerabilityFindingsParamsFilter) Valid() bool {
+	switch e {
+	case FindingFilterAll:
+		return true
+	case FindingFilterExploited:
+		return true
+	case FindingFilterFixable:
 		return true
 	default:
 		return false
@@ -284,6 +362,11 @@ type AgentSummary struct {
 
 	// UpdateCount Pending updates; null until the agent reported them once.
 	UpdateCount *int `json:"update_count"`
+
+	// Vulnerabilities Counts of findings (one per source package and vulnerability record).
+	// With status error they are those of the last successful scan; with
+	// pending, unsupported and disabled they are all 0.
+	Vulnerabilities VulnerabilitySummary `json:"vulnerabilities"`
 }
 
 // AgentSummaryPackageManager The package manager the agent reads updates from; null until it
@@ -404,6 +487,12 @@ type HostInfo struct {
 	Hostname     string `json:"hostname"`
 	Kernel       string `json:"kernel"`
 	Os           string `json:"os"`
+
+	// OsId ID from os-release, for example "debian"; empty when unknown.
+	OsId *string `json:"os_id,omitempty"`
+
+	// OsVersionId VERSION_ID from os-release, for example "12" or "24.04"; empty when unknown.
+	OsVersionId *string `json:"os_version_id,omitempty"`
 }
 
 // InventoryEvent defines model for InventoryEvent.
@@ -486,9 +575,18 @@ type Metrics struct {
 
 // Package defines model for Package.
 type Package struct {
-	Arch    *string `json:"arch,omitempty"`
-	Name    string  `json:"name"`
-	Version string  `json:"version"`
+	Arch *string `json:"arch,omitempty"`
+	Name string  `json:"name"`
+
+	// SourceName Source package (apk: origin) this package was built from. Empty
+	// means the same as name.
+	SourceName *string `json:"source_name,omitempty"`
+
+	// SourceVersion Version of the source package. Empty means the same as version.
+	// For RPM it is version-release without an epoch, because the
+	// source epoch is not recorded in an installed package.
+	SourceVersion *string `json:"source_version,omitempty"`
+	Version       string  `json:"version"`
 }
 
 // PackageList defines model for PackageList.
@@ -640,6 +738,135 @@ type UpdatesReport struct {
 	Updates        []PackageUpdate `json:"updates"`
 }
 
+// Vulnerability One vulnerability of one source package on a host.
+type Vulnerability struct {
+	CveIds      []string  `json:"cve_ids"`
+	CvssScore   *float64  `json:"cvss_score"`
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// FixedVersion null means there is no fix yet, or only in another RPM module stream than the installed one.
+	FixedVersion *string `json:"fixed_version"`
+
+	// Id OSV id.
+	Id               string     `json:"id"`
+	InstalledVersion string     `json:"installed_version"`
+	KevAddedAt       *time.Time `json:"kev_added_at"`
+
+	// KnownExploited Listed in CISA KEV.
+	KnownExploited bool `json:"known_exploited"`
+
+	// Packages Installed binary packages affected.
+	Packages []string `json:"packages"`
+
+	// Severity The distribution's own rating where it has one, otherwise from CVSS.
+	Severity   VulnerabilitySeverity `json:"severity"`
+	SourceName string                `json:"source_name"`
+	Summary    string                `json:"summary"`
+	Url        string                `json:"url"`
+}
+
+// VulnerabilitySeverity The distribution's own rating where it has one, otherwise from CVSS.
+type VulnerabilitySeverity string
+
+// VulnerabilityFindings defines model for VulnerabilityFindings.
+type VulnerabilityFindings struct {
+	// Total Findings that match, over all pages.
+	Total           int             `json:"total"`
+	Vulnerabilities []Vulnerability `json:"vulnerabilities"`
+}
+
+// VulnerabilityList defines model for VulnerabilityList.
+type VulnerabilityList struct {
+	// Error Why the last scan failed.
+	Error *string `json:"error"`
+
+	// KernelChecked The findings include the running kernel. False when no installed
+	// package matches it (a custom kernel, a container), and when there
+	// is no scan.
+	KernelChecked bool `json:"kernel_checked"`
+
+	// KevUpdatedAt When the CISA catalog was last read; null means nothing is marked as exploited yet.
+	KevUpdatedAt *time.Time `json:"kev_updated_at"`
+
+	// Packages Ordered by exploited findings with a fix, exploited, critical, high
+	// and total.
+	Packages []VulnerablePackage `json:"packages"`
+
+	// ScannedAt Last successful scan.
+	ScannedAt *time.Time `json:"scanned_at"`
+
+	// Status ok: scanned. pending: not scanned yet. unsupported: the distribution
+	// is not supported, or the vulnerability data has no records for this
+	// release; that is not the same as having no vulnerabilities.
+	// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
+	// the last scan failed and the findings are from the last successful one.
+	Status VulnerabilityStatus `json:"status"`
+
+	// Summary Counts of findings (one per source package and vulnerability record).
+	// With status error they are those of the last successful scan; with
+	// pending, unsupported and disabled they are all 0.
+	Summary VulnerabilitySummary `json:"summary"`
+}
+
+// VulnerabilityStatus ok: scanned. pending: not scanned yet. unsupported: the distribution
+// is not supported, or the vulnerability data has no records for this
+// release; that is not the same as having no vulnerabilities.
+// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
+// the last scan failed and the findings are from the last successful one.
+type VulnerabilityStatus string
+
+// VulnerabilitySummary Counts of findings (one per source package and vulnerability record).
+// With status error they are those of the last successful scan; with
+// pending, unsupported and disabled they are all 0.
+type VulnerabilitySummary struct {
+	Critical int `json:"critical"`
+
+	// ExploitedFixable Findings listed in CISA KEV that have a fixed version. These raise alerts.
+	ExploitedFixable int `json:"exploited_fixable"`
+
+	// Fixable Findings with a fixed version.
+	Fixable int `json:"fixable"`
+	High    int `json:"high"`
+
+	// KevLoaded The CISA catalog has been read. While false, no finding is marked as exploited.
+	KevLoaded bool `json:"kev_loaded"`
+
+	// KnownExploited Findings listed in CISA KEV.
+	KnownExploited int `json:"known_exploited"`
+
+	// ScannedAt Last successful scan.
+	ScannedAt *time.Time `json:"scanned_at"`
+
+	// Status ok: scanned. pending: not scanned yet. unsupported: the distribution
+	// is not supported, or the vulnerability data has no records for this
+	// release; that is not the same as having no vulnerabilities.
+	// disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
+	// the last scan failed and the findings are from the last successful one.
+	Status VulnerabilityStatus `json:"status"`
+	Total  int                 `json:"total"`
+}
+
+// VulnerablePackage The findings of one source package.
+type VulnerablePackage struct {
+	Critical int `json:"critical"`
+
+	// FixCommand Shell command that upgrades the fixable packages; null when nothing
+	// is fixable or a package name is not safe to put in a command.
+	FixCommand       *string `json:"fix_command"`
+	Fixable          int     `json:"fixable"`
+	High             int     `json:"high"`
+	InstalledVersion string  `json:"installed_version"`
+	KnownExploited   int     `json:"known_exploited"`
+
+	// NeedsReboot The command upgrades a kernel, which takes effect after a reboot.
+	NeedsReboot bool `json:"needs_reboot"`
+
+	// Packages Installed binary packages affected.
+	Packages   []string `json:"packages"`
+	SourceName string   `json:"source_name"`
+	Total      int      `json:"total"`
+}
+
 // Invalid defines model for Invalid.
 type Invalid = Error
 
@@ -672,6 +899,18 @@ type GetAgentMetricsParams struct {
 
 // GetAgentMetricsParamsRange defines parameters for GetAgentMetrics.
 type GetAgentMetricsParamsRange string
+
+// ListAgentVulnerabilityFindingsParams defines parameters for ListAgentVulnerabilityFindings.
+type ListAgentVulnerabilityFindingsParams struct {
+	// SourceName Only the findings of this source package.
+	SourceName *string                                     `form:"source_name,omitempty" json:"source_name,omitempty"`
+	Filter     *ListAgentVulnerabilityFindingsParamsFilter `form:"filter,omitempty" json:"filter,omitempty"`
+	Limit      *int                                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset     *int                                        `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListAgentVulnerabilityFindingsParamsFilter defines parameters for ListAgentVulnerabilityFindings.
+type ListAgentVulnerabilityFindingsParamsFilter string
 
 // ListAlertsParams defines parameters for ListAlerts.
 type ListAlertsParams struct {

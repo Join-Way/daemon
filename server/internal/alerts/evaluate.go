@@ -29,6 +29,9 @@ const (
 	KindSecurityUpdate = "security_updates"
 	KindRebootPending  = "reboot_required"
 	KindDiskUsage      = "disk_usage"
+	// KindExploited is a package with a vulnerability that is being exploited
+	// and can be fixed (ADR-0006).
+	KindExploited = "exploited_vulnerabilities"
 
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
@@ -58,6 +61,8 @@ type Thresholds struct {
 	// Disk usage percentages that trigger warning and critical alerts.
 	DiskWarnPct int
 	DiskCritPct int
+	// VulnScan is DAEMON_VULN_SCAN; off, there are no vulnerability alerts.
+	VulnScan bool
 }
 
 // Problem is one current issue. Key identifies it across runs, for example
@@ -158,6 +163,14 @@ func CurrentProblems(ctx context.Context, q *db.Queries, th Thresholds, now time
 		return nil, err
 	}
 	problems = append(problems, diskProblems...)
+
+	if th.VulnScan {
+		exploited, err := exploitedProblems(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, exploited...)
+	}
 
 	checks, err := q.ListAllChecks(ctx)
 	if err != nil {

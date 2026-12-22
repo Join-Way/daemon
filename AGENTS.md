@@ -97,6 +97,8 @@ server/           Go module github.com/join-way/daemon/server    (AGPL-3.0)
   internal/inventory/ package list diffs for inventory_events
   internal/jobs/      River workers (rollups, retention, checks, alerts)
   internal/updates/   "major update" heuristic (ADR-0005)
+  internal/vulns/     OSV and CISA KEV clients, package targets, record rules (ADR-0006)
+  internal/vulnscan/  the scan of a host and the KEV refresh, with their storage
   internal/webui/     go:embed of the built SPA (dist/ copied in at build time)
 web/              React SPA                                      (AGPL-3.0)
   src/api/schema.d.ts   generated, never edit by hand
@@ -120,6 +122,8 @@ docs/adr/         architecture decision records
 | GET | `/agents/{agent_id}/packages` | `Bearer <admin_token>` | Latest package list. |
 | GET | `/agents/{agent_id}/inventory-events` | `Bearer <admin_token>` | Package changes. |
 | GET | `/agents/{agent_id}/metrics` | `Bearer <admin_token>` | Chart data; the server picks the tier. |
+| GET | `/agents/{agent_id}/vulnerabilities` | `Bearer <admin_token>` | Scan state, counts and the vulnerable source packages with fix commands (ADR-0006). |
+| GET | `/agents/{agent_id}/vulnerability-findings` | `Bearer <admin_token>` | Single vulnerabilities, paged; filter by source package, fixable or exploited. |
 | GET, POST | `/checks` | `Bearer <admin_token>` | List site checks; add one. |
 | DELETE | `/checks/{check_id}` | `Bearer <admin_token>` | Remove a site check. |
 | GET | `/alerts` | `Bearer <admin_token>` | Open alerts, or the history with `open_only=false` (newest 200). |
@@ -132,7 +136,7 @@ Auth rules:
 - Enrollment token (`DAEMON_ENROLL_TOKEN`) and admin token (`DAEMON_ADMIN_TOKEN`) are env vars, min 16 chars. They are an MVP stand-in for per-project enrollment tokens and real user auth.
 - Wrong admin and enrollment tokens are limited per client address (`auth.Limiter`): 10 at once, then one per 30 s, answered with 429. Agent tokens are not limited, so a blocked address never stops monitoring.
 - If the agent gets a 401 on heartbeat, it **stops and asks for re-enrollment**. It never silently re-enrolls.
-- Config uses the `DAEMON_` env prefix: `DATABASE_URL`, `ENROLL_TOKEN`, `ADMIN_TOKEN`, `LISTEN_ADDR` (default `:8080`), `OFFLINE_AFTER_SECONDS` (default 90), `AUTO_MIGRATE` (default true), `API_DOCS` (default true). Also:
+- Config uses the `DAEMON_` env prefix: `DATABASE_URL`, `ENROLL_TOKEN`, `ADMIN_TOKEN`, `LISTEN_ADDR` (default `:8080`), `OFFLINE_AFTER_SECONDS` (default 90), `AUTO_MIGRATE` (default true), `API_DOCS` (default true), `VULN_SCAN` (default true; false means no request to OSV or CISA). Also:
   - Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_LANGUAGE` (`en` or `ru`, default `en`);
   - alert thresholds: `CHECK_FAILURES_TO_DOWN` (2), `CERT_WARN_DAYS` (14), `DOMAIN_WARN_DAYS` (30), `SECURITY_UPDATE_WARN_DAYS` (3), `REBOOT_WARN_DAYS` (7), `DISK_WARN_PCT` (80), `DISK_CRIT_PCT` (90);
   - retention: see "Metrics retention", plus `RETENTION_CHECK_RESULTS_DAYS` (30) and `RETENTION_INVENTORY_DAYS` (365).
@@ -146,6 +150,7 @@ Data model (the migrations in `server/internal/db/migrations/` are the source of
 - `package_updates`: pending updates, PK `(agent_id, name, arch)`; `first_seen_at` survives new reports (ADR-0005).
 - `inventory_events`: packages added, removed or changed.
 - `checks`, `check_results`: site checks and their history.
+- `vulnerability_records` (cache of interpreted OSV records, never raw ones), `agent_vulnerabilities` (each host's findings), `kev_entries` and `kev_feed` (CISA KEV); the scan state and the stored counts are `vuln_*` columns of `agents` (ADR-0006).
 - `alerts` (at most one open alert per key) and `notifications` (Telegram outbox), see ADR-0002.
 
 ## Operator key pinning
@@ -294,13 +299,13 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 ## Roadmap
 
-**Status on 2026-12-17:** the code of Milestones 1 and 2 is finished, and we are in "After M2". daemon has **not been deployed anywhere yet**, so the two steps that need a real server are open: M1 step 6 and "Connect all Join Way projects" in M2. Dogfooding is planned for later. Until then, treat behavior on real hosts as unproven.
+**Status on 2026-12-22:** the code of Milestones 1 and 2 is finished, and we are in "After M2". At the owner's request, **Дежурный v1 started** on 2026-12-22 with CVE matching (OSV and CISA KEV, ADR-0006), which is done; the rest of Дежурный and RestoreRunner are not started. daemon has **not been deployed anywhere yet**, so the two steps that need a real server are open: M1 step 6 and "Connect all Join Way projects" in M2. Dogfooding is planned for later. Until then, treat behavior on real hosts as unproven.
 
 Built beyond the M1–M2 plan: pending package updates and reboot status (ADR-0005), a page per server, the "what needs attention" list, disk usage alerts, alert history, light and dark themes.
 
 Known gaps: partitioning of `heartbeats` (not needed at this volume), a real team handle in `.github/CODEOWNERS`, and the rest of "Before going public".
 
-> **Current focus: Hangar only (Milestones 1–2 and polishing them).** Дежурный and RestoreRunner have **no dates** and are not being worked on. Do not implement their features (CVE matching, log reading, task execution, the privileged helper, backups) unless a task explicitly asks for it.
+> **Current focus: Hangar (Milestones 1–2 and polishing them), plus Дежурный's CVE matching (ADR-0006), which is built.** The other parts of Дежурный and all of RestoreRunner have **no dates** and are not being worked on. Do not implement their features (log reading, activity baselines, task execution, the privileged helper, backups) unless a task explicitly asks for it.
 >
 > The only things from later modules that are done now are **cheap decisions that would be expensive to change later**: the root-owned operator keys file and the install-time pinning, the `heartbeats` primary key, the `capabilities` field, the `/agents/tasks` endpoint returning an empty list, and the ADR text. These are contract and schema choices, not features. Their sections in this file describe the *future* design so that Hangar code does not block it.
 
@@ -323,8 +328,9 @@ The Python server was never deployed and never held real data, so there is **not
 
 **After M2 (now): keep improving Hangar** based on what the team actually uses day to day. Move on to the next module only when Hangar is something the team would not give up.
 
-**Later, no dates: Дежурный v1, read-only**
-- Match inventory against OSV/KEV via osv-scanner. Alert only on CVEs that affect *this* host, with higher priority for KEV and internet-exposed services. Each alert includes the fix command.
+**Дежурный v1, read-only** (started; only the first item is done)
+- Done: match inventory against OSV/KEV (the server calls the OSV API itself, ADR-0006). Alerts only on exploited CVEs with a fix, with the fix command.
+- Later, no dates: higher priority for internet-exposed services.
 - Activity monitoring, baseline and deviation alerts. AI summaries. The main goal is a low false-positive rate.
 
 **Later, no dates: RestoreRunner + monetization**

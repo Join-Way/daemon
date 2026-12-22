@@ -231,6 +231,69 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Invalid" }
 
+  /api/v1/agents/{agent_id}/vulnerabilities:
+    get:
+      operationId: listAgentVulnerabilities
+      tags: [agents]
+      summary: Known vulnerabilities of one host, grouped by source package.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The scan state and the vulnerable packages of the last successful scan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VulnerabilityList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/v1/agents/{agent_id}/vulnerability-findings:
+    get:
+      operationId: listAgentVulnerabilityFindings
+      tags: [agents]
+      summary: Single vulnerabilities of one host, a page at a time.
+      description: |
+        Known exploited first, then by severity, CVSS score (highest first,
+        none last) and id. A host with status pending, unsupported or disabled
+        has none.
+      security: [{ adminToken: [] }]
+      parameters:
+        - { name: agent_id, in: path, required: true, schema: { type: string, format: uuid } }
+        - name: source_name
+          in: query
+          required: false
+          description: Only the findings of this source package.
+          schema: { type: string, minLength: 1, maxLength: 512 }
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, fixable, exploited]
+            default: all
+            x-enum-varnames: [FindingFilterAll, FindingFilterFixable, FindingFilterExploited]
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+      responses:
+        "200":
+          description: One page of findings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VulnerabilityFindings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
   /api/v1/checks:
     get:
       operationId: listChecks
@@ -365,6 +428,16 @@ components:
         kernel: { type: string, maxLength: 200 }
         arch: { type: string, maxLength: 32 }
         agent_version: { type: string, maxLength: 64 }
+        os_id:
+          type: string
+          maxLength: 64
+          default: ""
+          description: ID from os-release, for example "debian"; empty when unknown.
+        os_version_id:
+          type: string
+          maxLength: 64
+          default: ""
+          description: VERSION_ID from os-release, for example "12" or "24.04"; empty when unknown.
 
     Metrics:
       type: object
@@ -388,6 +461,21 @@ components:
         name: { type: string, minLength: 1, maxLength: 512 }
         version: { type: string, maxLength: 256 }
         arch: { type: string, maxLength: 32, default: "" }
+        source_name:
+          type: string
+          maxLength: 512
+          default: ""
+          description: |
+            Source package (apk: origin) this package was built from. Empty
+            means the same as name.
+        source_version:
+          type: string
+          maxLength: 256
+          default: ""
+          description: |
+            Version of the source package. Empty means the same as version.
+            For RPM it is version-release without an epoch, because the
+            source epoch is not recorded in an installed package.
 
     PackageUpdate:
       description: One pending update of an installed (or newly pulled-in) package.
@@ -548,7 +636,7 @@ components:
       type: object
       required:
         [id, hostname, os, kernel, arch, agent_version, status, created_at, last_seen_at, last_metrics, capabilities, package_count, packages_updated_at, update_count, security_update_count, major_update_count, reboot_required,
-         package_manager, oldest_security_update_at, reboot_required_since]
+         package_manager, oldest_security_update_at, reboot_required_since, vulnerabilities]
       properties:
         id: { type: string, format: uuid, x-go-type: string }
         hostname: { type: string }
@@ -597,6 +685,132 @@ components:
           format: date-time
           nullable: true
           description: When the pending reboot was first reported; null when none is pending.
+        vulnerabilities: { $ref: "#/components/schemas/VulnerabilitySummary" }
+
+    VulnerabilityStatus:
+      type: string
+      enum: [ok, pending, unsupported, disabled, error]
+      description: |
+        ok: scanned. pending: not scanned yet. unsupported: the distribution
+        is not supported, or the vulnerability data has no records for this
+        release; that is not the same as having no vulnerabilities.
+        disabled: scanning is switched off (DAEMON_VULN_SCAN=false). error:
+        the last scan failed and the findings are from the last successful one.
+
+    VulnerabilitySummary:
+      description: |
+        Counts of findings (one per source package and vulnerability record).
+        With status error they are those of the last successful scan; with
+        pending, unsupported and disabled they are all 0.
+      type: object
+      required: [status, scanned_at, total, critical, high, known_exploited, fixable, exploited_fixable, kev_loaded]
+      properties:
+        kev_loaded:
+          type: boolean
+          description: The CISA catalog has been read. While false, no finding is marked as exploited.
+        status: { $ref: "#/components/schemas/VulnerabilityStatus" }
+        scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
+        total: { type: integer }
+        critical: { type: integer }
+        high: { type: integer }
+        known_exploited: { type: integer, description: Findings listed in CISA KEV. }
+        fixable: { type: integer, description: Findings with a fixed version. }
+        exploited_fixable:
+          type: integer
+          description: Findings listed in CISA KEV that have a fixed version. These raise alerts.
+
+    Vulnerability:
+      description: One vulnerability of one source package on a host.
+      type: object
+      required:
+        [id, cve_ids, summary, severity, cvss_score, source_name, installed_version, fixed_version, packages, known_exploited, kev_added_at, url, first_seen_at]
+      properties:
+        id: { type: string, description: OSV id. }
+        cve_ids:
+          type: array
+          items: { type: string }
+        summary: { type: string }
+        severity:
+          type: string
+          enum: [critical, high, medium, low, unknown]
+          description: The distribution's own rating where it has one, otherwise from CVSS.
+        cvss_score: { type: number, format: double, nullable: true }
+        source_name: { type: string }
+        installed_version: { type: string }
+        fixed_version:
+          type: string
+          nullable: true
+          description: null means there is no fix yet, or only in another RPM module stream than the installed one.
+        packages:
+          type: array
+          description: Installed binary packages affected.
+          items: { type: string }
+        known_exploited: { type: boolean, description: Listed in CISA KEV. }
+        kev_added_at: { type: string, format: date-time, nullable: true }
+        url: { type: string }
+        first_seen_at: { type: string, format: date-time }
+
+    VulnerablePackage:
+      description: The findings of one source package.
+      type: object
+      required:
+        [source_name, installed_version, packages, total, critical, high, known_exploited, fixable, fix_command, needs_reboot]
+      properties:
+        source_name: { type: string }
+        installed_version: { type: string }
+        packages:
+          type: array
+          description: Installed binary packages affected.
+          items: { type: string }
+        total: { type: integer }
+        critical: { type: integer }
+        high: { type: integer }
+        known_exploited: { type: integer }
+        fixable: { type: integer }
+        fix_command:
+          type: string
+          nullable: true
+          description: |
+            Shell command that upgrades the fixable packages; null when nothing
+            is fixable or a package name is not safe to put in a command.
+        needs_reboot:
+          type: boolean
+          description: The command upgrades a kernel, which takes effect after a reboot.
+
+    VulnerabilityList:
+      type: object
+      required: [status, scanned_at, error, summary, kev_updated_at, kernel_checked, packages]
+      properties:
+        status: { $ref: "#/components/schemas/VulnerabilityStatus" }
+        scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
+        error: { type: string, nullable: true, description: Why the last scan failed. }
+        summary: { $ref: "#/components/schemas/VulnerabilitySummary" }
+        kev_updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the CISA catalog was last read; null means nothing is marked as exploited yet.
+        kernel_checked:
+          type: boolean
+          description: |
+            The findings include the running kernel. False when no installed
+            package matches it (a custom kernel, a container), and when there
+            is no scan.
+        packages:
+          type: array
+          description: |
+            Ordered by exploited findings with a fix, exploited, critical, high
+            and total.
+          items: { $ref: "#/components/schemas/VulnerablePackage" }
+
+    VulnerabilityFindings:
+      type: object
+      required: [total, vulnerabilities]
+      properties:
+        total: { type: integer, description: "Findings that match, over all pages." }
+        vulnerabilities:
+          type: array
+          items: { $ref: "#/components/schemas/Vulnerability" }
 
     AgentList:
       type: object
@@ -822,7 +1036,7 @@ components:
         id: { type: integer, format: int64 }
         kind:
           type: string
-          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required, disk_usage]
+          enum: [agent_offline, site_down, cert_expiring, domain_expiring, security_updates, reboot_required, disk_usage, exploited_vulnerabilities]
         severity: { type: string, enum: [warning, critical] }
         subject: { type: string }
         details: { type: object, additionalProperties: true }

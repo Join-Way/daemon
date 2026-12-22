@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -116,10 +117,10 @@ func TestParseDpkg(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Package{
-		{"bash", "5.2.21-2ubuntu4", "amd64"},
-		{"libc6", "2.39-0ubuntu8.3", "amd64"},
-		{"libc6", "2.39-0ubuntu8.3", "i386"},
-		{"openssl", "3.0.13-0ubuntu3.4", "amd64"},
+		{Name: "bash", Version: "5.2.21-2ubuntu4", Arch: "amd64"},
+		{Name: "libc6", Version: "2.39-0ubuntu8.3", Arch: "amd64"},
+		{Name: "libc6", Version: "2.39-0ubuntu8.3", Arch: "i386"},
+		{Name: "openssl", Version: "3.0.13-0ubuntu3.4", Arch: "amd64"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
@@ -132,10 +133,10 @@ func TestParseRPM(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Package{
-		{"bash", "5.1.8-9.el9", "x86_64"},
-		{"glibc", "2.34-100.el9_4.2", "x86_64"},
-		{"kernel-core", "5.14.0-427.13.1.el9_4", "x86_64"},
-		{"openssl", "1:3.0.7-27.el9", "x86_64"},
+		{Name: "bash", Version: "5.1.8-9.el9", Arch: "x86_64"},
+		{Name: "glibc", Version: "2.34-100.el9_4.2", Arch: "x86_64"},
+		{Name: "kernel-core", Version: "5.14.0-427.13.1.el9_4", Arch: "x86_64"},
+		{Name: "openssl", Version: "1:3.0.7-27.el9", Arch: "x86_64"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
@@ -148,11 +149,11 @@ func TestParseAPK(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Package{
-		{"alpine-baselayout", "3.6.5-r0", "x86_64"},
-		{"busybox", "1.36.1-r29", "x86_64"},
-		{"ca-certificates-bundle", "20240705-r0", "x86_64"},
-		{"libcrypto3", "3.3.2-r0", "x86_64"},
-		{"musl", "1.2.5-r0", "x86_64"},
+		{Name: "alpine-baselayout", Version: "3.6.5-r0", Arch: "x86_64"},
+		{Name: "busybox", Version: "1.36.1-r29", Arch: "x86_64"},
+		{Name: "ca-certificates-bundle", Version: "20240705-r0", Arch: "x86_64", SourceName: "ca-certificates"},
+		{Name: "libcrypto3", Version: "3.3.2-r0", Arch: "x86_64", SourceName: "openssl"},
+		{Name: "musl", Version: "1.2.5-r0", Arch: "x86_64"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
@@ -294,5 +295,101 @@ func TestAuthLogsUnreadableIsNone(t *testing.T) {
 	}
 	if got := testCollector(root).AuthLogs(); got != AuthLogsNone {
 		t.Errorf("got %q, want none: the file exists but is not readable", got)
+	}
+}
+
+// Real package manager output (debian:12, ubuntu:24.04, rockylinux:9,
+// alpine:3.20 containers) with the source package fields.
+func TestParseSourcePackages(t *testing.T) {
+	tests := []struct {
+		file  string
+		parse func(io.Reader) ([]Package, error)
+		// want maps a package to {source name, source version}.
+		want map[string][2]string
+	}{
+		{"dpkg-query-source-debian12", ParseDpkg, map[string][2]string{
+			"bash":        {"", "5.2.15-2"}, // binNMU: +b13 is not in the source
+			"bsdutils":    {"util-linux", "2.38.1-5+deb12u4"},
+			"gcc-12-base": {"gcc-12", ""},
+			"libc6":       {"glibc", ""},
+			"libcap2":     {"", "1:2.66-4+deb12u3"},
+		}},
+		{"dpkg-query-source-ubuntu2404", ParseDpkg, map[string][2]string{
+			"coreutils":  {"", ""},
+			"gpgv":       {"gnupg2", ""},
+			"libattr1":   {"attr", ""},
+			"libssl3t64": {"openssl", ""},
+		}},
+		{"rpm-qa-source-rocky9", ParseRPM, map[string][2]string{
+			"bash":          {"", ""},
+			"device-mapper": {"lvm2", "2.03.33-6.el9"},
+			"krb5-libs":     {"krb5", ""},
+			"openssl-libs":  {"openssl", ""}, // epoch 1 stays with the package version
+			"perl-Errno":    {"perl", "5.32.1-484.el9_8"},
+			"perl-libs":     {"perl", ""},
+		}},
+		{"apk-list-source-alpine320", ParseAPK, map[string][2]string{
+			"alpine-baselayout-data": {"alpine-baselayout", ""},
+			"busybox-binsh":          {"busybox", ""},
+			"libssl3":                {"openssl", ""},
+			"musl":                   {"", ""},
+			"scanelf":                {"pax-utils", ""},
+			"ssl_client":             {"busybox", ""},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			pkgs, err := tt.parse(openTestdata(t, tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make(map[string][2]string, len(pkgs))
+			for _, p := range pkgs {
+				got[p.Name] = [2]string{p.SourceName, p.SourceVersion}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v\nwant %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseSourceRPM(t *testing.T) {
+	tests := []struct {
+		in, name, version string
+		ok                bool
+	}{
+		{"openssl-3.5.9-1.el9_9.src.rpm", "openssl", "3.5.9-1.el9_9", true},
+		{"xorg-x11-server-1.20.11-24.el9.src.rpm", "xorg-x11-server", "1.20.11-24.el9", true},
+		{"kmod-x-1.0-1.el9.nosrc.rpm", "kmod-x", "1.0-1.el9", true},
+		{"(none)", "", "", false},
+		{"odd.src.rpm", "", "", false},
+	}
+	for _, tt := range tests {
+		name, version, ok := parseSourceRPM(tt.in)
+		if name != tt.name || version != tt.version || ok != tt.ok {
+			t.Errorf("parseSourceRPM(%q) = %q, %q, %v", tt.in, name, version, ok)
+		}
+	}
+}
+
+func TestHostOSIdentifiers(t *testing.T) {
+	tests := []struct {
+		name, osRelease, id, versionID string
+	}{
+		{"debian", "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nVERSION_ID=\"12\"\nID=debian\n", "debian", "12"},
+		{"ubuntu", string(readTestdata(t, "os-release-ubuntu")), "ubuntu", "24.04"},
+		{"alpine", "ID=alpine\nVERSION_ID=3.20.10\n", "alpine", "3.20.10"},
+		{"rocky", "ID=\"rocky\"\nVERSION_ID=\"9.9\"\n", "rocky", "9.9"},
+		{"almalinux", "ID=\"almalinux\"\nVERSION_ID=\"9.9\"\n", "almalinux", "9.9"},
+		{"rolling release without a version", "ID=arch\n", "arch", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := testCollector(fakeRoot(t, map[string]string{"/etc/os-release": tt.osRelease})).Host("v")
+			if h.OSID != tt.id || h.OSVersionID != tt.versionID {
+				t.Errorf("got %q %q, want %q %q", h.OSID, h.OSVersionID, tt.id, tt.versionID)
+			}
+		})
 	}
 }

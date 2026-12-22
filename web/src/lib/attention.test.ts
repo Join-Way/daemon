@@ -37,6 +37,17 @@ function makeAgent(overrides: Partial<AgentSummary> = {}): AgentSummary {
     package_manager: "apt",
     oldest_security_update_at: null,
     reboot_required_since: null,
+    vulnerabilities: {
+      status: "pending",
+      scanned_at: null,
+      total: 0,
+      critical: 0,
+      high: 0,
+      known_exploited: 0,
+      fixable: 0,
+      exploited_fixable: 0,
+      kev_loaded: true,
+    },
     ...overrides,
   };
 }
@@ -212,5 +223,76 @@ describe("attentionItems", () => {
       "cert_expiring:Shop",
       "reboot_required:1",
     ]);
+  });
+
+  it("lists only exploited vulnerabilities, in one item, even after a failed scan", () => {
+    const summary = (o: Partial<AgentSummary["vulnerabilities"]>) => ({
+      ...makeAgent().vulnerabilities,
+      status: "ok" as const,
+      ...o,
+    });
+    const host = (id: string, o: Partial<AgentSummary["vulnerabilities"]>) =>
+      makeAgent({ id, hostname: `h${id}`, vulnerabilities: summary(o) });
+    // Critical but not exploited, or numbers that are not from a scan: quiet.
+    expect(
+      attentionItems(
+        [
+          host("1", { total: 40, critical: 7, fixable: 30 }),
+          host("2", { status: "disabled", known_exploited: 1 }),
+        ],
+        [],
+        [],
+        NOW,
+      ),
+    ).toEqual([]);
+
+    const items = attentionItems(
+      [
+        host("1", { known_exploited: 1, exploited_fixable: 1 }),
+        host("2", { status: "error", known_exploited: 5, exploited_fixable: 3 }),
+      ],
+      [],
+      [makeCheck({ status: "down" })],
+      NOW,
+    );
+    expect(items.map((i) => i.key)).toEqual([
+      "site_down:check-1",
+      "exploited_vulnerabilities:fleet",
+    ]);
+    expect(items[1]).toMatchObject({
+      severity: "critical",
+      title: "4 exploited vulnerabilities have a fix",
+      agentIds: ["2", "1"],
+      link: { label: "Open h2" },
+      commands: [],
+    });
+    expect(items[1]?.text).toBe(
+      "h2 3, h1 1. Listed by CISA as used in real attacks. Open the server for the update commands. 2 more have no fix yet (h2 2).",
+    );
+  });
+
+  it("says the exploited list is missing instead of implying there is nothing", () => {
+    const host = (status: "ok" | "pending") =>
+      makeAgent({
+        vulnerabilities: { ...makeAgent().vulnerabilities, status, total: 40, kev_loaded: false },
+      });
+    expect(attentionItems([host("pending")], [], [], NOW)).toEqual([]);
+    const items = attentionItems([host("ok")], [], [], NOW);
+    expect(items.map((i) => [i.key, i.severity])).toEqual([["kev_not_loaded:fleet", "warning"]]);
+    expect(items[0]?.text).toContain("not been loaded");
+  });
+
+  it("warns, without offering an update, when no exploited vulnerability has a fix", () => {
+    const agent = makeAgent({
+      vulnerabilities: { ...makeAgent().vulnerabilities, status: "ok", known_exploited: 1 },
+    });
+    const [item] = attentionItems([agent], [], [], NOW);
+    expect(item).toMatchObject({
+      severity: "warning",
+      title: "1 exploited vulnerability has no fix yet",
+      commands: [],
+    });
+    expect(item?.text).toContain("nothing to update to yet");
+    expect(item?.text).not.toContain("command");
   });
 });

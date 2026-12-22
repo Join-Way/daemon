@@ -229,7 +229,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("listening", "addr", cfg.ListenAddr, "version", version,
-		"telegram", cfg.TelegramEnabled(), "api_docs", cfg.APIDocs)
+		"telegram", cfg.TelegramEnabled(), "api_docs", cfg.APIDocs, "vuln_scan", cfg.VulnScan)
 
 	select {
 	case err := <-errc:
@@ -241,6 +241,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	httpErr := srv.Shutdown(shutdownCtx)
+	// Cancelling ctx already cancelled the running jobs (River), a long scan
+	// included: its host stays due and the next start resumes it.
 	jobsErr := river.Stop(shutdownCtx)
 	return errors.Join(httpErr, jobsErr)
 }
