@@ -125,3 +125,36 @@ func TestDiskUsageMessages(t *testing.T) {
 		t.Errorf("resolved ru:\n%s", got)
 	}
 }
+
+func TestExploitedVulnerabilityMessage(t *testing.T) {
+	m := Message{
+		Kind: KindExploited, Severity: SeverityCritical, Subject: "web<1>",
+		Details: []byte(`{"package": "linux", "installed_version": "6.1.0-1", "cves": ["CVE-2026-1", "CVE-2026-2"],
+			"cve_count": 7, "command": "sudo apt-get update && sudo apt-get dist-upgrade", "reboot": true}`),
+	}
+	for lang, want := range map[string][]string{
+		"en": {"<b>Exploited vulnerability</b>: web&lt;1&gt;", "Package: linux 6.1.0-1", "CVE: CVE-2026-1, CVE-2026-2 (+5 more)",
+			"Fix: <code>sudo apt-get update &amp;&amp; sudo apt-get dist-upgrade</code>", "Reboot afterwards"},
+		"ru": {"<b>Эксплуатируемая уязвимость</b>", "Пакет: linux", "(+5 ещё)", "Как исправить: <code>", "перезагрузите"},
+	} {
+		got := Render(m, EventOpened, lang)
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s message lacks %q:\n%s", lang, w, got)
+			}
+		}
+	}
+	resolved := Render(m, EventResolved, "en")
+	if !strings.Contains(resolved, "Package: linux") || strings.Contains(resolved, "apt-get") {
+		t.Errorf("resolved:\n%s", resolved)
+	}
+}
+
+func TestVulnerabilityKeyFitsTheColumn(t *testing.T) {
+	agent := "00000000-0000-4000-8000-000000000000"
+	long := strings.Repeat("x", 512)
+	a, b := vulnerabilityKey(agent, long+"a"), vulnerabilityKey(agent, long+"b")
+	if len(a) > 200 || a == b || !strings.HasPrefix(a, VulnerabilityKeyPrefix(agent)) {
+		t.Errorf("keys %q and %q", a, b)
+	}
+}

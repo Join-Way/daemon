@@ -28,6 +28,8 @@ var titles = map[string]map[titleKey]string{
 		{KindRebootPending, "resolved"}:  "Reboot no longer required",
 		{KindDiskUsage, "open"}:          "Disk almost full",
 		{KindDiskUsage, "resolved"}:      "Disk space recovered",
+		{KindExploited, "open"}:          "Exploited vulnerability",
+		{KindExploited, "resolved"}:      "Exploited vulnerability no longer open",
 	},
 	"ru": {
 		{KindAgentOffline, "open"}:       "Сервер не на связи",
@@ -44,6 +46,8 @@ var titles = map[string]map[titleKey]string{
 		{KindRebootPending, "resolved"}:  "Перезагрузка больше не нужна",
 		{KindDiskUsage, "open"}:          "Заканчивается место на диске",
 		{KindDiskUsage, "resolved"}:      "Место на диске в норме",
+		{KindExploited, "open"}:          "Эксплуатируемая уязвимость",
+		{KindExploited, "resolved"}:      "Эксплуатируемая уязвимость больше не числится",
 	},
 }
 
@@ -52,11 +56,13 @@ var labels = map[string]map[string]string{
 		"last_seen": "Last heartbeat", "error": "Error", "expires": "Expires", "duration": "Lasted",
 		"packages": "Packages", "pending_since": "Pending since", "reasons": "Because of", "more": "more",
 		"used": "Used", "of": "of",
+		"package": "Package", "fix": "Fix", "reboot": "Reboot afterwards: the new kernel is used only then.",
 	},
 	"ru": {
 		"last_seen": "Последний heartbeat", "error": "Ошибка", "expires": "Истекает", "duration": "Длилось",
 		"packages": "Пакеты", "pending_since": "Ждёт с", "reasons": "Из-за", "more": "ещё",
 		"used": "Занято", "of": "из",
+		"package": "Пакет", "fix": "Как исправить", "reboot": "Затем перезагрузите сервер: новое ядро заработает только после этого.",
 	},
 }
 
@@ -97,6 +103,10 @@ func Render(m Message, event, lang string) string {
 	if url, ok := d["url"].(string); ok && url != "" {
 		lines = append(lines, html.EscapeString(url))
 	}
+	if pkg, ok := d["package"].(string); ok && m.Kind == KindExploited {
+		version, _ := d["installed_version"].(string)
+		lines = append(lines, fmt.Sprintf("%s: %s %s", l["package"], html.EscapeString(pkg), html.EscapeString(version)))
+	}
 	if state == "open" {
 		switch m.Kind {
 		case KindAgentOffline:
@@ -116,6 +126,15 @@ func Render(m Message, event, lang string) string {
 			lines = append(lines, fmt.Sprintf("%s: %s", l["pending_since"], fmtTime(d["pending_since"])))
 			if reasons, ok := d["reasons"].([]any); ok && len(reasons) > 0 {
 				lines = append(lines, fmt.Sprintf("%s: %s", l["reasons"], nameList(d["reasons"], len(reasons), l["more"])))
+			}
+		case KindExploited:
+			count, _ := d["cve_count"].(float64)
+			lines = append(lines, fmt.Sprintf("CVE: %s", nameList(d["cves"], int(count), l["more"])))
+			if command, ok := d["command"].(string); ok && command != "" {
+				lines = append(lines, fmt.Sprintf("%s: <code>%s</code>", l["fix"], html.EscapeString(command)))
+			}
+			if reboot, _ := d["reboot"].(bool); reboot {
+				lines = append(lines, l["reboot"])
 			}
 		case KindDiskUsage:
 			usedPct, _ := d["used_pct"].(float64)
