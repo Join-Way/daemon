@@ -26,7 +26,7 @@ func TestDefaults(t *testing.T) {
 	if c.DatabaseURL != "postgresql://u:p@db:5432/daemon" {
 		t.Errorf("DatabaseURL = %s", c.DatabaseURL)
 	}
-	if c.ListenAddr != ":8080" || c.OfflineAfter != 90*time.Second || !c.AutoMigrate || !c.APIDocs ||
+	if c.ListenAddr != ":8080" || c.OfflineAfter != 90*time.Second || !c.AutoMigrate || !c.APIDocs || !c.VulnScan ||
 		c.AlertLanguage != "en" || c.RetentionRawDays != 7 || c.Retention5mDays != 90 || c.Retention1hDays != 730 ||
 		c.RetentionInventoryDays != 365 || c.CheckFailuresToDown != 2 || c.TelegramEnabled() ||
 		c.SecurityUpdateWarnDays != 3 || c.RebootWarnDays != 7 || c.DiskWarnPct != 80 || c.DiskCritPct != 90 {
@@ -39,6 +39,7 @@ func TestReadsOverrides(t *testing.T) {
 	m["DAEMON_OFFLINE_AFTER_SECONDS"] = "120"
 	m["DAEMON_AUTO_MIGRATE"] = "false"
 	m["DAEMON_API_DOCS"] = "false"
+	m["DAEMON_VULN_SCAN"] = "false"
 	m["DAEMON_ALERT_LANGUAGE"] = "ru"
 	m["DAEMON_TELEGRAM_BOT_TOKEN"] = "1:x"
 	m["DAEMON_TELEGRAM_CHAT_ID"] = "-100"
@@ -48,7 +49,7 @@ func TestReadsOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.OfflineAfter != 2*time.Minute || c.AutoMigrate || c.APIDocs || c.AlertLanguage != "ru" || !c.TelegramEnabled() ||
+	if c.OfflineAfter != 2*time.Minute || c.AutoMigrate || c.APIDocs || c.VulnScan || c.AlertLanguage != "ru" || !c.TelegramEnabled() ||
 		c.DiskWarnPct != 75 || c.DiskCritPct != 85 {
 		t.Errorf("%+v", c)
 	}

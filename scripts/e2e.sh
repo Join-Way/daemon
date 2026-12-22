@@ -17,6 +17,8 @@ if [[ "$(go env GOOS)" == "windows" ]]; then exe=".exe"; fi
 stamp="$(date +%s)"
 export DAEMON_ENROLL_TOKEN="e2e-enroll-token-${stamp}-xxxxxxxx"
 export DAEMON_ADMIN_TOKEN="e2e-admin-token-${stamp}-xxxxxxxxx"
+# A test must not depend on, or load, api.osv.dev and www.cisa.gov.
+export DAEMON_VULN_SCAN=false
 : "${DAEMON_DATABASE_URL:?set DAEMON_DATABASE_URL}"
 
 cleanup() {

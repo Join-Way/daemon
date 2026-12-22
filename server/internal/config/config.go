@@ -26,6 +26,9 @@ type Config struct {
 	TelegramToken string
 	TelegramChat  string
 	AlertLanguage string // "en" or "ru"
+	// VulnScan matches installed packages against OSV and CISA KEV
+	// (ADR-0006). Off, the server makes no request for it.
+	VulnScan bool
 
 	CheckFailuresToDown int
 	CertWarnDays        int
@@ -65,6 +68,7 @@ func FromEnv(lookup func(string) (string, bool)) (Config, error) {
 		OfflineAfter:  time.Duration(r.positive("DAEMON_OFFLINE_AFTER_SECONDS", 90)) * time.Second,
 		AutoMigrate:   r.boolean("DAEMON_AUTO_MIGRATE", true),
 		APIDocs:       r.boolean("DAEMON_API_DOCS", true),
+		VulnScan:      r.boolean("DAEMON_VULN_SCAN", true),
 		TelegramToken: r.str("DAEMON_TELEGRAM_BOT_TOKEN", ""),
 		TelegramChat:  r.str("DAEMON_TELEGRAM_CHAT_ID", ""),
 		AlertLanguage: r.oneOf("DAEMON_ALERT_LANGUAGE", "en", "en", "ru"),

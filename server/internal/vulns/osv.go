@@ -58,7 +58,11 @@ func NewOSVClient(baseURL string, httpClient *http.Client) *OSVClient {
 
 func orDefaultClient(c *http.Client) *http.Client {
 	if c == nil {
-		return &http.Client{Timeout: requestTimeout}
+		// Records are fetched in parallel: keep those connections open (the
+		// default keeps two per host, which matters without HTTP/2).
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.MaxIdleConnsPerHost = 16
+		return &http.Client{Timeout: requestTimeout, Transport: transport}
 	}
 	return c
 }
