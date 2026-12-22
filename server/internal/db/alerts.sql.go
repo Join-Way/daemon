@@ -455,6 +455,16 @@ func (q *Queries) OpenAlert(ctx context.Context, arg OpenAlertParams) (int64, er
 	return id, err
 }
 
+const postponeAllNotifications = `-- name: PostponeAllNotifications :exec
+UPDATE notifications SET next_attempt_at = greatest(next_attempt_at, $1::timestamptz)
+WHERE sent_at IS NULL
+`
+
+func (q *Queries) PostponeAllNotifications(ctx context.Context, until time.Time) error {
+	_, err := q.db.Exec(ctx, postponeAllNotifications, until)
+	return err
+}
+
 const postponeNotifications = `-- name: PostponeNotifications :exec
 UPDATE notifications SET next_attempt_at = $1
 WHERE id = ANY($2::bigint[])

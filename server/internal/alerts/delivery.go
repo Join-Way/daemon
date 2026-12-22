@@ -16,6 +16,10 @@ import (
 // when the run's own context has ended meanwhile.
 const recordTimeout = 10 * time.Second
 
+// refusedAttempts is how often a message that Telegram rejects for its content
+// is tried before it is given up.
+const refusedAttempts = 3
+
 // DeliveryCounts reports one delivery run: messages sent, notifications that
 // will never be sent on their own, and sends that failed.
 type DeliveryCounts struct {
@@ -117,7 +121,14 @@ func (d delivery) send(ctx context.Context, head int64, counts *DeliveryCounts) 
 			attempts = max(attempts, n.Attempts)
 		}
 		attempts++
-		next := d.now.Add(Backoff(int(attempts)))
+		var api *APIError
+		answered := errors.As(sendErr, &api)
+		refused := answered && api.refusesMessage()
+		wait := Backoff(int(attempts))
+		if answered && api.RetryAfter > 0 {
+			wait = api.RetryAfter
+		}
+		next := d.now.Add(wait)
 		msg := truncate(sendErr.Error(), 500)
 		// The whole key waits, or the rows behind would make it due at once.
 		if err := q.PostponeNotifications(record, db.PostponeNotificationsParams{NextAttemptAt: next, Ids: ids}); err != nil {
@@ -131,8 +142,32 @@ func (d delivery) send(ctx context.Context, head int64, counts *DeliveryCounts) 
 			}
 		}
 		counts.Failed++
+		if refused && attempts >= refusedAttempts {
+			// Kept in the table with its error, so that it stops holding up what
+			// comes after it under this key.
+			for _, n := range group {
+				if err := q.MarkNotificationSent(record, db.MarkNotificationSentParams{ID: n.ID, SentAt: &d.now, Skipped: true}); err != nil {
+					return false, err
+				}
+				counts.Skipped++
+			}
+			d.log.Error("telegram refuses a message, giving it up", "notification", head, "error", msg)
+			return false, tx.Commit(record)
+		}
 		d.log.Warn("telegram delivery failed", "notification", head, "attempt", attempts, "error", msg)
-		return true, tx.Commit(record)
+		if err := tx.Commit(record); err != nil {
+			return false, err
+		}
+		if answered && api.RetryAfter > 0 {
+			// The limit is for the chat, so every message waits. Done after the
+			// commit: two workers holding rows must not wait for each other.
+			if err := db.New(d.pool).PostponeAllNotifications(record, next); err != nil {
+				return false, err
+			}
+		}
+		// A refused text says nothing about the next one. Anything else would
+		// likely stop it too.
+		return !refused, nil
 	}
 
 	// The newest notification stands for the message; the others are covered

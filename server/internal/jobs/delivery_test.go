@@ -281,3 +281,75 @@ func TestLateRecoverySaysWhenItRecovered(t *testing.T) {
 	e.deliver(tg, start.Add(time.Hour))
 	wantMessages(t, c, "Server offline", "Server back online|59 min ago, at 2026-12-23 10:01 UTC")
 }
+
+func TestRetryAfterIsHonored(t *testing.T) {
+	e := newTEnv(t)
+	c, tg := newChat(t)
+	e.silent(e.addAgent("aaa", nil), start)
+	b := e.addAgent("bbb", nil)
+	e.silent(b, start.Add(time.Second))
+	c.refuse = func(string) (int, string) {
+		return 429, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 600","parameters":{"retry_after":600}}`
+	}
+	// The limit is for the chat: nothing else is tried, then or before it passes.
+	for _, after := range []time.Duration{time.Second, 6 * time.Second, 5 * time.Minute, 9 * time.Minute} {
+		e.deliver(tg, start.Add(after))
+	}
+	if c.calls != 1 {
+		t.Fatalf("%d calls while rate limited", c.calls)
+	}
+	c.refuse = nil
+	e.deliver(tg, start.Add(11*time.Minute))
+	wantMessages(t, c, "aaa", "bbb")
+}
+
+func TestRefusedMessageIsGivenUpAndLaterOnesGoOut(t *testing.T) {
+	e := newTEnv(t)
+	c, tg := newChat(t)
+	id := e.addAgent("web-1", nil)
+	c.refuse = func(text string) (int, string) {
+		if strings.Contains(text, "Server offline") {
+			return 400, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}`
+		}
+		return 0, ""
+	}
+	e.silent(id, start)
+	for i := range 3 {
+		e.deliver(tg, start.Add(time.Duration(i)*time.Hour))
+	}
+	if got := e.outbox(); got != "opened:skipped" {
+		t.Fatalf("outbox %s", got)
+	}
+	var lastErr string
+	if err := e.pool.QueryRow(e.ctx, "SELECT last_error FROM notifications").Scan(&lastErr); err != nil || !strings.Contains(lastErr, "parse entities") {
+		t.Fatalf("%q %v", lastErr, err)
+	}
+	e.back(id, start.Add(4*time.Hour))
+	e.deliver(tg, start.Add(4*time.Hour))
+	wantMessages(t, c, "Server back online")
+}
+
+// A blocked bot or a wrong chat refuses everything. Nothing is given up: it all
+// arrives, in order, once the chat works again.
+func TestBrokenChatLosesNothing(t *testing.T) {
+	for _, refusal := range []struct {
+		status int
+		body   string
+	}{
+		{400, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`},
+		{403, `{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}`},
+	} {
+		e := newTEnv(t)
+		c, tg := newChat(t)
+		id := e.addAgent("web-1", nil)
+		c.refuse = func(string) (int, string) { return refusal.status, refusal.body }
+		e.silent(id, start)
+		for i := range 30 {
+			e.deliver(tg, start.Add(time.Duration(i)*time.Hour))
+		}
+		c.refuse = nil
+		e.back(id, start.Add(30*time.Hour))
+		e.deliver(tg, start.Add(31*time.Hour))
+		wantMessages(t, c, "Already over|Server offline")
+	}
+}

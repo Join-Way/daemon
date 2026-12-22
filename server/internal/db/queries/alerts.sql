@@ -75,6 +75,10 @@ ORDER BY n.id;
 UPDATE notifications SET next_attempt_at = @next_attempt_at
 WHERE id = ANY(@ids::bigint[]);
 
+-- name: PostponeAllNotifications :exec
+UPDATE notifications SET next_attempt_at = greatest(next_attempt_at, @until::timestamptz)
+WHERE sent_at IS NULL;
+
 -- name: SkipDueNotifications :execrows
 -- For a server without Telegram.
 UPDATE notifications SET sent_at = @now, skipped = true
