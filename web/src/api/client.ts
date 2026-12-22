@@ -12,6 +12,9 @@ export type AgentDetail = Schemas["AgentDetail"];
 export type UpdateStatus = Schemas["UpdateStatus"];
 export type PackageUpdateOut = Schemas["PackageUpdateOut"];
 export type PackageList = Schemas["PackageList"];
+export type Vulnerability = Schemas["Vulnerability"];
+export type VulnerabilityList = Schemas["VulnerabilityList"];
+export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
 export type InventoryEvent = Schemas["InventoryEvent"];
 export type InventoryEventList = Schemas["InventoryEventList"];
 export type MetricSeries = Schemas["MetricSeries"];
@@ -80,6 +83,14 @@ export const api = {
     request<AgentDetail>(token, "GET", `/api/v1/agents/${id}`, undefined, signal),
   agentPackages: (token: string, id: string, signal?: AbortSignal) =>
     request<PackageList>(token, "GET", `/api/v1/agents/${id}/packages`, undefined, signal),
+  agentVulnerabilities: (token: string, id: string, signal?: AbortSignal) =>
+    request<VulnerabilityList>(
+      token,
+      "GET",
+      `/api/v1/agents/${id}/vulnerabilities`,
+      undefined,
+      signal,
+    ),
   agentEvents: (token: string, id: string, signal?: AbortSignal) =>
     request<InventoryEventList>(
       token,

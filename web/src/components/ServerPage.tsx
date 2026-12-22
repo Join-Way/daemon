@@ -19,6 +19,7 @@ import {
 import { levelClass } from "./levels";
 import { MetricsCard } from "./MetricsCard";
 import { PackagesCard } from "./PackagesCard";
+import { VulnerabilitiesCard } from "./VulnerabilitiesCard";
 
 const REFRESH_MS = 10_000;
 const retry = (count: number, err: Error) => !(err instanceof UnauthorizedError) && count < 3;
@@ -175,6 +176,7 @@ export function ServerPage({ token, id, now }: { token: string; id: string; now:
       <Tiles agent={agent} />
       <MetricsCard token={token} id={agent.id} cpus={agent.last_metrics?.cpu_count ?? 0} />
       <UpdatesCard status={updates} now={now} />
+      <VulnerabilitiesCard token={token} id={agent.id} now={now} />
       <PackagesCard token={token} id={agent.id} now={now} />
       <Capabilities agent={agent} />
     </div>
