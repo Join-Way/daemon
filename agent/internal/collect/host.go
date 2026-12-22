@@ -18,6 +18,9 @@ type Host struct {
 	Kernel       string `json:"kernel"`
 	Arch         string `json:"arch"`
 	AgentVersion string `json:"agent_version"`
+	// OSID and OSVersionID are ID and VERSION_ID from os-release.
+	OSID        string `json:"os_id,omitempty"`
+	OSVersionID string `json:"os_version_id,omitempty"`
 }
 
 // Metrics is one sample. A source that cannot be read yields zero values:
@@ -86,6 +89,7 @@ func (c *Collector) Host(agentVersion string) Host {
 		}
 		if fields, err := ParseOSRelease(bytes.NewReader(b)); err == nil {
 			h.OS = OSName(fields)
+			h.OSID, h.OSVersionID = fields["ID"], fields["VERSION_ID"]
 			break
 		}
 	}

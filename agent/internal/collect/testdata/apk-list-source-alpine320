@@ -1,0 +1,6 @@
+alpine-baselayout-data-3.6.5-r0 x86_64 {alpine-baselayout} (GPL-2.0-only) [installed]
+busybox-binsh-1.36.1-r31 x86_64 {busybox} (GPL-2.0-only) [installed]
+libssl3-3.3.7-r0 x86_64 {openssl} (Apache-2.0) [installed]
+musl-1.2.5-r3 x86_64 {musl} (MIT) [installed]
+scanelf-1.3.7-r2 x86_64 {pax-utils} (GPL-2.0-only) [installed]
+ssl_client-1.36.1-r31 x86_64 {busybox} (GPL-2.0-only) [installed]

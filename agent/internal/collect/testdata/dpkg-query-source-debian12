@@ -1,0 +1,5 @@
+bash	5.2.15-2+b13	amd64	ii 	bash	5.2.15-2
+bsdutils	1:2.38.1-5+deb12u4	amd64	ii 	util-linux	2.38.1-5+deb12u4
+gcc-12-base	12.2.0-14+deb12u1	amd64	ii 	gcc-12	12.2.0-14+deb12u1
+libc6	2.36-9+deb12u15	amd64	ii 	glibc	2.36-9+deb12u15
+libcap2	1:2.66-4+deb12u3+b1	amd64	ii 	libcap2	1:2.66-4+deb12u3

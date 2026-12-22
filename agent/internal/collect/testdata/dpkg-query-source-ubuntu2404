@@ -1,0 +1,4 @@
+coreutils	9.4-3ubuntu6.3	amd64	ii 	coreutils	9.4-3ubuntu6.3
+gpgv	2.4.4-2ubuntu17.7	amd64	ii 	gnupg2	2.4.4-2ubuntu17.7
+libattr1	1:2.5.2-1ubuntu0.1	amd64	ii 	attr	1:2.5.2-1ubuntu0.1
+libssl3t64	3.0.13-0ubuntu3.18	amd64	ii 	openssl	3.0.13-0ubuntu3.18
