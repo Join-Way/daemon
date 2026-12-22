@@ -310,6 +310,24 @@ describe("new listening ports", () => {
       },
     });
 
+  it("counts a port once when it listens on two addresses", () => {
+    const two = makeAlert({
+      id: 1,
+      kind: "new_listening_ports",
+      details: {
+        agent_id: "agent-1",
+        count: 2,
+        ports: ["203.0.113.5", "2001:db8::5"].map((address) => ({
+          protocol: "tcp",
+          port: 80,
+          address,
+          scope: "public",
+        })),
+      },
+    });
+    const items = attentionItems([makeAgent()], [two], [], NOW);
+    expect(items[0]?.title).toBe("web-1 has 1 new listening port");
+  });
   it("is one item per server, however many alerts it has", () => {
     const items = attentionItems(
       [makeAgent()],

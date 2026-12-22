@@ -280,13 +280,17 @@ function newPorts(agent: AgentSummary, alerts: AlertOut[], now: number): Attenti
   const details = own.map(
     (a) => a.details as { count?: number; ports?: { protocol: string; port: number }[] },
   );
-  const total = details.reduce((sum, d) => sum + (d.count ?? 0), 0);
-  if (total === 0) return null;
+  // An alert counts lines, one per address. A port is counted once here; of the
+  // lines an alert does not list only their number is known.
   const names = [
     ...new Set(details.flatMap((d) => (d.ports ?? []).map((p) => `${p.protocol} ${p.port}`))),
   ];
+  const unlisted = details.reduce((sum, d) => sum + (d.count ?? 0) - (d.ports?.length ?? 0), 0);
+  const total = names.length + unlisted;
+  if (total === 0) return null;
   const named = names.slice(0, NAMED_HOSTS).join(", ");
-  const more = total > NAMED_HOSTS ? ` and ${total - NAMED_HOSTS} more` : "";
+  const rest = total - Math.min(names.length, NAMED_HOSTS);
+  const more = rest > 0 ? ` and ${rest} more` : "";
   const oldest = own.map((a) => a.opened_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
   return {
     key: `new_listening_ports:${agent.id}`,
