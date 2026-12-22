@@ -593,6 +593,52 @@ components:
           x-omitempty: true
           items: { $ref: "#/components/schemas/Package" }
         updates: { $ref: "#/components/schemas/UpdatesReport" }
+        listening_ports: { $ref: "#/components/schemas/ListeningPortsReport" }
+
+    PortProtocol:
+      type: string
+      enum: [tcp, udp]
+      x-enum-varnames: [PortProtocolTCP, PortProtocolUDP]
+
+    ListeningPort:
+      type: object
+      additionalProperties: false
+      required: [protocol, address, port]
+      properties:
+        protocol: { $ref: "#/components/schemas/PortProtocol" }
+        address:
+          type: string
+          minLength: 2
+          maxLength: 45
+          description: 'Local IP address without a zone, for example "0.0.0.0", "::" or "127.0.0.1".'
+        port: { type: integer, minimum: 1, maximum: 65535 }
+
+    ListeningPortsReport:
+      description: |
+        The sockets that accept traffic on the host: TCP in the listening state
+        and unconnected UDP, without UDP ports inside the local port range.
+        Which process owns a port is not reported. Sent on the first heartbeat,
+        when the list changed and with each inventory.
+      type: object
+      additionalProperties: false
+      required: [ports]
+      properties:
+        ports:
+          type: array
+          maxItems: 2000
+          description: Ordered by protocol, port and address.
+          items: { $ref: "#/components/schemas/ListeningPort" }
+        truncated:
+          type: boolean
+          default: false
+          description: There were more ports than the list holds.
+        error:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: |
+            Why the ports could not be read. ports is then empty and means
+            "unknown", not "nothing listens".
 
     Task:
       description: |

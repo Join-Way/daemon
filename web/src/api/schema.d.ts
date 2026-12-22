@@ -419,6 +419,35 @@ export interface components {
              */
             packages?: components["schemas"]["Package"][] | null;
             updates?: components["schemas"]["UpdatesReport"];
+            listening_ports?: components["schemas"]["ListeningPortsReport"];
+        };
+        /** @enum {string} */
+        PortProtocol: "tcp" | "udp";
+        ListeningPort: {
+            protocol: components["schemas"]["PortProtocol"];
+            /** @description Local IP address without a zone, for example "0.0.0.0", "::" or "127.0.0.1". */
+            address: string;
+            port: number;
+        };
+        /**
+         * @description The sockets that accept traffic on the host: TCP in the listening state
+         *     and unconnected UDP, without UDP ports inside the local port range.
+         *     Which process owns a port is not reported. Sent on the first heartbeat,
+         *     when the list changed and with each inventory.
+         */
+        ListeningPortsReport: {
+            /** @description Ordered by protocol, port and address. */
+            ports: components["schemas"]["ListeningPort"][];
+            /**
+             * @description There were more ports than the list holds.
+             * @default false
+             */
+            truncated: boolean;
+            /**
+             * @description Why the ports could not be read. ports is then empty and means
+             *     "unknown", not "nothing listens".
+             */
+            error?: string | null;
         };
         /**
          * @description A unit of work for the agent. Mutating kinds carry an operator-signed

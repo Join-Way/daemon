@@ -184,6 +184,24 @@ func (e MetricSeriesSource) Valid() bool {
 	}
 }
 
+// Defines values for PortProtocol.
+const (
+	PortProtocolTCP PortProtocol = "tcp"
+	PortProtocolUDP PortProtocol = "udp"
+)
+
+// Valid indicates whether the value is a known member of the PortProtocol enum.
+func (e PortProtocol) Valid() bool {
+	switch e {
+	case PortProtocolTCP:
+		return true
+	case PortProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VulnerabilitySeverity.
 const (
 	VulnerabilitySeverityCritical VulnerabilitySeverity = "critical"
@@ -465,7 +483,13 @@ type HeartbeatRequest struct {
 	// 64 characters.
 	Capabilities *Capabilities `json:"capabilities,omitempty"`
 	Host         HostInfo      `json:"host"`
-	Metrics      Metrics       `json:"metrics"`
+
+	// ListeningPorts The sockets that accept traffic on the host: TCP in the listening state
+	// and unconnected UDP, without UDP ports inside the local port range.
+	// Which process owns a port is not reported. Sent on the first heartbeat,
+	// when the list changed and with each inventory.
+	ListeningPorts *ListeningPortsReport `json:"listening_ports,omitempty"`
+	Metrics        Metrics               `json:"metrics"`
 
 	// Packages Full inventory. Sent on the first heartbeat, then every inventory
 	// interval; omitted otherwise. null is accepted and means the same
@@ -523,6 +547,30 @@ type LastMetrics struct {
 	MemTotalBytes     int64     `json:"mem_total_bytes"`
 	ReceivedAt        time.Time `json:"received_at"`
 	UptimeSeconds     int64     `json:"uptime_seconds"`
+}
+
+// ListeningPort defines model for ListeningPort.
+type ListeningPort struct {
+	// Address Local IP address without a zone, for example "0.0.0.0", "::" or "127.0.0.1".
+	Address  string       `json:"address"`
+	Port     int          `json:"port"`
+	Protocol PortProtocol `json:"protocol"`
+}
+
+// ListeningPortsReport The sockets that accept traffic on the host: TCP in the listening state
+// and unconnected UDP, without UDP ports inside the local port range.
+// Which process owns a port is not reported. Sent on the first heartbeat,
+// when the list changed and with each inventory.
+type ListeningPortsReport struct {
+	// Error Why the ports could not be read. ports is then empty and means
+	// "unknown", not "nothing listens".
+	Error *string `json:"error"`
+
+	// Ports Ordered by protocol, port and address.
+	Ports []ListeningPort `json:"ports"`
+
+	// Truncated There were more ports than the list holds.
+	Truncated *bool `json:"truncated,omitempty"`
 }
 
 // MetricPoint One raw heartbeat or one rollup bucket. For a raw heartbeat avg and
@@ -630,6 +678,9 @@ type PackageUpdateOut struct {
 	Origin   string `json:"origin"`
 	Security *bool  `json:"security"`
 }
+
+// PortProtocol defines model for PortProtocol.
+type PortProtocol string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
