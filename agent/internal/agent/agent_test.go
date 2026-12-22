@@ -30,6 +30,7 @@ type fakeServer struct {
 	mu         sync.Mutex
 	heartbeats []protocol.HeartbeatRequest
 	rejectAll  atomic.Bool
+	failNext   atomic.Bool // answer one heartbeat with a 500
 	srv        *httptest.Server
 }
 
@@ -58,6 +59,10 @@ func newFakeServer(t *testing.T) *fakeServer {
 		var hb protocol.HeartbeatRequest
 		if err := json.NewDecoder(r.Body).Decode(&hb); err != nil {
 			t.Error(err)
+		}
+		if f.failNext.CompareAndSwap(true, false) {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
 		}
 		f.mu.Lock()
 		f.heartbeats = append(f.heartbeats, hb)

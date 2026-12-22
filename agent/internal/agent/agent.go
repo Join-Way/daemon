@@ -45,6 +45,9 @@ type runner struct {
 	lastInventory time.Time
 	// packageStamp is collect.PackageStateStamp at the last inventory.
 	packageStamp time.Time
+	// sentPorts is the last report of listening ports the server accepted;
+	// nil means the next heartbeat carries one.
+	sentPorts *collect.PortsReport
 }
 
 // Run enrolls if needed and then runs the heartbeat loop until ctx is done.
@@ -163,6 +166,9 @@ func (r *runner) tick(ctx context.Context) error {
 		Metrics:      client.Metrics(c.Metrics(r.cfg.Disk)),
 		Capabilities: &caps,
 	}
+	// Reading the ports is cheap, so it happens on every heartbeat; they are
+	// sent when they changed and with each inventory.
+	ports := c.ListeningPorts()
 	stamp := c.PackageStateStamp()
 	inventoryDue := r.lastInventory.IsZero() || time.Since(r.lastInventory) >= r.cfg.InventoryInterval ||
 		!stamp.Equal(r.packageStamp)
@@ -183,8 +189,21 @@ func (r *runner) tick(ctx context.Context) error {
 		}
 	}
 
+	if inventoryDue || r.sentPorts == nil || !ports.Equal(*r.sentPorts) {
+		if ports.Error != "" {
+			r.log.Warn("listening ports unavailable", "err", ports.Error)
+		}
+		req.ListeningPorts = client.ListeningPorts(ports)
+	}
+
 	if err := r.api.Heartbeat(ctx, r.st.AgentToken, req); err != nil {
+		if req.ListeningPorts != nil {
+			r.sentPorts = nil // the server may not have it: send it again
+		}
 		return r.wrap(err)
+	}
+	if req.ListeningPorts != nil {
+		r.sentPorts = &ports
 	}
 	if req.Packages != nil {
 		r.lastInventory, r.packageStamp = time.Now(), stamp

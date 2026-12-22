@@ -129,6 +129,28 @@ func Updates(r *collect.UpdatesReport) *protocol.UpdatesReport {
 	return out
 }
 
+// maxPortsError is the limit of the error in api/openapi.yaml. The number of
+// ports is limited by the collector.
+const maxPortsError = 500
+
+// ListeningPorts converts a ports report to the wire type.
+func ListeningPorts(r collect.PortsReport) *protocol.ListeningPortsReport {
+	out := &protocol.ListeningPortsReport{Ports: make([]protocol.ListeningPort, len(r.Ports))}
+	for i, p := range r.Ports {
+		out.Ports[i] = protocol.ListeningPort{
+			Protocol: protocol.PortProtocol(p.Protocol), Address: p.Address.String(), Port: int(p.Port),
+		}
+	}
+	if r.Truncated {
+		out.Truncated = &r.Truncated
+	}
+	if r.Error != "" {
+		e := clip(r.Error, maxPortsError)
+		out.Error = &e
+	}
+	return out
+}
+
 // clip shortens s to at most n bytes without splitting a UTF-8 character.
 func clip(s string, n int) string {
 	if len(s) <= n {
