@@ -64,11 +64,13 @@ export function joinPages(pages: VulnerabilityFindings[]): Vulnerability[] {
 export function filteredOut(pkg: VulnerablePackage, filter: VulnerabilityFilter): string | null {
   if (filter === "fixable") {
     const count = pkg.total - pkg.fixable;
-    return count > 0 ? `${count} without a fix yet not shown.` : null;
+    return count > 0 ? `${count} without a fix yet ${count === 1 ? "is" : "are"} not shown.` : null;
   }
   if (filter === "exploited") {
     const count = pkg.total - pkg.known_exploited;
-    return count > 0 ? `${count} not known to be exploited not shown.` : null;
+    return count > 0
+      ? `${count} not known to be exploited ${count === 1 ? "is" : "are"} not shown.`
+      : null;
   }
   return null;
 }

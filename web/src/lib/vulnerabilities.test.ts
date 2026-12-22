@@ -192,8 +192,8 @@ describe("finding pages", () => {
 describe("filteredOut", () => {
   it("counts what the filter leaves out of a package", () => {
     const pkg = makePackage({ total: 5, fixable: 3, known_exploited: 1 });
-    expect(filteredOut(pkg, "fixable")).toBe("2 without a fix yet not shown.");
-    expect(filteredOut(pkg, "exploited")).toBe("4 not known to be exploited not shown.");
+    expect(filteredOut(pkg, "fixable")).toBe("2 without a fix yet are not shown.");
+    expect(filteredOut(pkg, "exploited")).toBe("4 not known to be exploited are not shown.");
     expect(filteredOut(pkg, "all")).toBeNull();
     expect(filteredOut(makePackage({ total: 3, fixable: 3 }), "fixable")).toBeNull();
   });
