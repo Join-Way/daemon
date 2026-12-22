@@ -42,6 +42,7 @@ export function VulnerabilitiesCard({
 }) {
   const [filter, setFilter] = useState<VulnerabilityFilter>("fixable");
   const [showAll, setShowAll] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const result = useQuery({
     queryKey: ["vulnerabilities", token, id],
     queryFn: ({ signal }) => api.agentVulnerabilities(token, id, signal),
@@ -52,6 +53,14 @@ export function VulnerabilitiesCard({
   const summary = data?.summary;
   const packages = filterPackages(data?.packages ?? [], filter);
   const hidden = summary ? hiddenExploited(summary, filter) : null;
+  // Opened findings are read again when this changes, not on a timer.
+  const revision = `${data?.scanned_at ?? ""}/${data?.kev_updated_at ?? ""}`;
+  const toggle = (name: string) =>
+    setOpen((before) => {
+      const next = new Set(before);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
   const notice = data ? scanNotice(data, now) : null;
   const counts: Record<VulnerabilityFilter, number> = {
     fixable: summary?.fixable ?? 0,
@@ -108,7 +117,16 @@ export function VulnerabilitiesCard({
             {hidden && <p className="text-sm text-crit-text">{hidden}</p>}
             <ul className="divide-y rounded-lg border text-sm">
               {(showAll ? packages : packages.slice(0, PAGE)).map((p) => (
-                <VulnerablePackageRow key={p.source_name} pkg={p} />
+                <VulnerablePackageRow
+                  key={p.source_name}
+                  pkg={p}
+                  token={token}
+                  id={id}
+                  filter={filter}
+                  revision={revision}
+                  open={open.has(p.source_name)}
+                  onToggle={() => toggle(p.source_name)}
+                />
               ))}
               {packages.length === 0 && (
                 <li className="px-4 py-3 text-center text-muted-foreground">{EMPTY[filter]}</li>

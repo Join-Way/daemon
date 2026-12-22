@@ -98,14 +98,26 @@ export const api = {
       undefined,
       signal,
     ),
-  agentFindings: (token: string, id: string, filter: FindingFilter, signal?: AbortSignal) =>
-    request<VulnerabilityFindings>(
+  agentFindings: (
+    token: string,
+    id: string,
+    page: { source_name: string; filter: FindingFilter; limit: number; offset: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({
+      source_name: page.source_name,
+      filter: page.filter,
+      limit: String(page.limit),
+      offset: String(page.offset),
+    });
+    return request<VulnerabilityFindings>(
       token,
       "GET",
-      `/api/v1/agents/${id}/vulnerability-findings?filter=${filter}&limit=500`,
+      `/api/v1/agents/${id}/vulnerability-findings?${query}`,
       undefined,
       signal,
-    ),
+    );
+  },
   agentEvents: (token: string, id: string, signal?: AbortSignal) =>
     request<InventoryEventList>(
       token,

@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type {
   Vulnerability,
+  VulnerabilityFindings,
   VulnerabilityList,
   VulnerabilitySummary,
   VulnerablePackage,
 } from "@/api/client";
 import {
+  filteredOut,
   filterPackages,
   fixSummary,
   fleetCounts,
   hiddenExploited,
+  joinPages,
+  nextOffset,
   recordName,
   safeUrl,
   scanNotice,
@@ -162,5 +166,35 @@ describe("hiddenExploited", () => {
     expect(hiddenExploited({ ...counted, exploited_fixable: 2 }, "fixable")).toContain("is hidden");
     expect(hiddenExploited(counted, "all")).toBeNull();
     expect(hiddenExploited({ ...counted, exploited_fixable: 3 }, "fixable")).toBeNull();
+  });
+});
+
+describe("finding pages", () => {
+  const page = (ids: string[], total: number): VulnerabilityFindings => ({
+    total,
+    vulnerabilities: ids.map((id) => makeVulnerability({ id })),
+  });
+
+  it("asks for the next offset until the total is loaded", () => {
+    expect(nextOffset([page(["a", "b"], 3)])).toBe(2);
+    expect(nextOffset([page(["a", "b"], 3), page(["c"], 3)])).toBeUndefined();
+    expect(nextOffset([page([], 0)])).toBeUndefined();
+    expect(nextOffset([page(["a"], 9), page([], 9)])).toBeUndefined();
+    expect(nextOffset([])).toBeUndefined();
+  });
+
+  it("lists a finding that moved between pages once", () => {
+    const joined = joinPages([page(["a", "b"], 3), page(["b", "c"], 3)]);
+    expect(joined.map((v) => v.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("filteredOut", () => {
+  it("counts what the filter leaves out of a package", () => {
+    const pkg = makePackage({ total: 5, fixable: 3, known_exploited: 1 });
+    expect(filteredOut(pkg, "fixable")).toBe("2 without a fix yet not shown.");
+    expect(filteredOut(pkg, "exploited")).toBe("4 not known to be exploited not shown.");
+    expect(filteredOut(pkg, "all")).toBeNull();
+    expect(filteredOut(makePackage({ total: 3, fixable: 3 }), "fixable")).toBeNull();
   });
 });

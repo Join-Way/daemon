@@ -1,6 +1,7 @@
 /** Filtering and honest wording for a host's vulnerability findings. */
 import type {
   Vulnerability,
+  VulnerabilityFindings,
   VulnerabilityList,
   VulnerabilitySummary,
   VulnerablePackage,
@@ -36,6 +37,40 @@ export function hiddenExploited(
   const count = summary.known_exploited - summary.exploited_fixable;
   if (filter !== "fixable" || count <= 0) return null;
   return `${count} exploited ${plural(count)} without a fix yet ${count === 1 ? "is" : "are"} hidden. See Exploited.`;
+}
+
+/** Findings asked for at a time: a kernel can have thousands. */
+export const FINDINGS_PAGE = 50;
+
+/** The offset of the page after those loaded; undefined when there is none. */
+export function nextOffset(pages: VulnerabilityFindings[]): number | undefined {
+  const loaded = pages.reduce((sum, p) => sum + p.vulnerabilities.length, 0);
+  const last = pages.at(-1);
+  // An empty page ends it even if the total says otherwise, so it cannot loop.
+  if (!last || last.vulnerabilities.length === 0 || loaded >= last.total) return undefined;
+  return loaded;
+}
+
+/** The findings of the loaded pages; one that moved between pages is listed once. */
+export function joinPages(pages: VulnerabilityFindings[]): Vulnerability[] {
+  const byKey = new Map<string, Vulnerability>();
+  for (const v of pages.flatMap((p) => p.vulnerabilities)) {
+    byKey.set(`${v.id}/${v.installed_version}`, v);
+  }
+  return [...byKey.values()];
+}
+
+/** How many of a package's findings the filter leaves out, said in its row. */
+export function filteredOut(pkg: VulnerablePackage, filter: VulnerabilityFilter): string | null {
+  if (filter === "fixable") {
+    const count = pkg.total - pkg.fixable;
+    return count > 0 ? `${count} without a fix yet not shown.` : null;
+  }
+  if (filter === "exploited") {
+    const count = pkg.total - pkg.known_exploited;
+    return count > 0 ? `${count} not known to be exploited not shown.` : null;
+  }
+  return null;
 }
 
 /** The CVE id people search for; the OSV id when the record has none. */
