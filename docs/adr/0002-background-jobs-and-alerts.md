@@ -51,6 +51,24 @@ uses River instead, see ADR-0003. The guarantees below are unchanged.)
 - Without Telegram settings, alerts are still recorded and shown in the UI,
   and notifications are marked as skipped.
 
+### Order, late messages and failures of delivery
+
+- **Order is per alert key.** A key is delivered through its oldest unsent
+  notification, which a worker locks while sending. Later ones wait; other keys
+  do not.
+- **One message per alert.** Everything still unsent for an alert is merged:
+  an escalation joins the opening that was never sent, and a problem that ended
+  before it was reported is one "already over" message with both times. It is
+  always sent, because a missed outage must be known. The newest notification
+  is marked sent, the ones it covers are marked skipped.
+- **Late messages say when.** More than 10 minutes after the event, the text
+  adds its age and UTC time.
+- **Failures.** The key waits 30 s, 1 min, 2 min and so on up to 1 h. For a 429,
+  every message waits for Telegram's `retry_after`. A message rejected for its
+  content (status 400 that does not name the chat) is given up after 3 attempts
+  and marked skipped with its error. A blocked bot, a wrong chat or token, and
+  network errors are retried without end, so nothing is lost.
+
 ### No outage alerts for the server's own absence
 
 A server that was stopped or suspended (a laptop asleep, a paused VM), or that
@@ -95,6 +113,10 @@ a moment later, "back online" for each host.
 - Jobs run in the server process with capped concurrency, so the API stays
   responsive. If that stops being true, a second process can run the same
   binary with the HTTP server off and jobs on.
-- Alert delivery is at-least-once. A crash after Telegram accepted a message
-  but before the row was marked sent can send the message twice, which is
+- Alert delivery is at-least-once. Two processes never send the same message,
+  and each message is recorded in its own transaction. It can still arrive
+  twice if the server or its database connection dies between sending and
+  recording, or if Telegram accepts a message and its answer is lost. That is
   better than never.
+- After a long Telegram outage a message can still take up to 1 h to go out,
+  and a problem that came and went several times gives one message for each.
