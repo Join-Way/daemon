@@ -179,6 +179,10 @@ You get a message when a problem opens and when it is resolved:
 | Reboot required | the host waits for a reboot longer than `DAEMON_REBOOT_WARN_DAYS` (7) |
 | Disk almost full | disk used reaches `DAEMON_DISK_WARN_PCT` (80%) or `DAEMON_DISK_CRIT_PCT` (90%); closes only when usage falls 5 points below the warning threshold, so a disk hovering near it does not flap. Silent hosts are not judged |
 
+After the server was stopped or asleep, or lost its database, it waits about two
+minutes (the offline threshold plus 15 s) before it announces a new offline
+server or site, so agents can report first. Alerts already open stay open.
+
 Updates are read from the host's package manager as it already knows them;
 the agent never runs `apt-get update` or `dnf makecache` (that needs root and
 changes the host). Keep the host's own refresh enabled (on Debian and Ubuntu
