@@ -30,7 +30,7 @@ Generate each secret separately with `openssl rand -hex 32`. Hex is safe inside
 the database URL that compose builds from `POSTGRES_PASSWORD`.
 
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
-`DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
+`DAEMON_VERSION` in `deploy/.env` to pin a release (`X.Y.Z`, without the `v`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
 While the package is private, run `docker login ghcr.io` first with a token
 that has the `read:packages` scope. To build the image from a checkout instead:
@@ -42,7 +42,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml u
 The image is signed. To check it before running it:
 
 ```sh
-cosign verify ghcr.io/join-way/daemon-server:0.1.0 \
+cosign verify ghcr.io/join-way/daemon-server:X.Y.Z \
     --certificate-identity-regexp '^https://github\.com/Join-Way/daemon/\.github/workflows/release\.yml@refs/tags/v' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -131,12 +131,18 @@ sha256sum --ignore-missing -c checksums.txt
 tar xzf daemon-agent_*_linux_amd64.tar.gz
 ```
 
-Then, on the host:
+Then, on the host, run this one command with your operator public key and your
+address. It asks for `DAEMON_ENROLL_TOKEN`; paste it and press Enter (nothing is
+shown). The token is read inside the `sudo` shell, so it lands neither in the
+shell history nor in the `sudo` log:
 
 ```sh
-sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \
-    --server https://monitor.example.com --binary ./daemon-agent
+sudo bash -c 'read -rsp "Enrollment token: " DAEMON_ENROLL_TOKEN && echo &&
+    export DAEMON_ENROLL_TOKEN && DAEMON_OPERATOR_KEY=… ./install.sh \
+    --server https://monitor.example.com --binary ./daemon-agent'
 ```
+
+The operator key is a public key, so it may stay on the command line.
 
 Check that the printed fingerprint matches the one from `keygen`. The server
 should appear in the dashboard within a few seconds.
@@ -158,6 +164,12 @@ sudo -u daemon-agent daemon-agent -once    # one heartbeat now, prints errors
 systemd-analyze security daemon-agent      # hardening score (≈1.4)
 ./install.sh --print-unit                  # the unit the installer writes
 ```
+
+If the host reaches the server only through a proxy: `sudo` drops `HTTPS_PROXY`,
+so add `--preserve-env=HTTPS_PROXY` after `sudo` in the install and `-once`
+commands, and give the service the variable with
+`sudo systemctl edit daemon-agent` (`Environment=HTTPS_PROXY=…` under
+`[Service]`).
 
 If the server rejects the agent token, the agent exits with code 3 and
 systemd stops restarting it. To re-enroll, remove

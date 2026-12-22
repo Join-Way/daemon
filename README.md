@@ -73,12 +73,14 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum --ignore-missing -c checksums.txt
 tar xzf daemon-agent_*.tar.gz
-sudo DAEMON_ENROLL_TOKEN=… ./install.sh \
-    --server https://monitor.example.com --binary ./daemon-agent
+sudo bash -c 'read -rsp "Enrollment token: " DAEMON_ENROLL_TOKEN && echo &&
+    export DAEMON_ENROLL_TOKEN && ./install.sh \
+    --server https://monitor.example.com --binary ./daemon-agent'
 ```
 
-`DAEMON_ENROLL_TOKEN` is the value from `deploy/.env`. This installs a
-read-only agent. To let the host accept signed changes from later modules, also
+The command asks for the token: paste the value of `DAEMON_ENROLL_TOKEN` from
+`deploy/.env` (nothing is shown). That keeps it out of the shell history and the
+`sudo` log. This installs a read-only agent. To let the host accept signed changes from later modules, also
 pass an [operator public key](deploy/README.md#2-operator-key-once-per-operator-on-your-own-machine)
 as `DAEMON_OPERATOR_KEY`.
 
