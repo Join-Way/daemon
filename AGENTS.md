@@ -96,6 +96,7 @@ server/           Go module github.com/join-way/daemon/server    (AGPL-3.0)
   internal/db/migrations/  goose SQL migrations (embedded)
   internal/inventory/ package list diffs for inventory_events
   internal/jobs/      River workers (rollups, retention, checks, alerts)
+  internal/ports/     listening ports: baseline, history, address scope (ADR-0007)
   internal/updates/   "major update" heuristic (ADR-0005)
   internal/vulns/     OSV and CISA KEV clients, package targets, record rules (ADR-0006)
   internal/vulnscan/  the scan of a host and the KEV refresh, with their storage
@@ -122,6 +123,8 @@ docs/adr/         architecture decision records
 | GET | `/agents/{agent_id}/packages` | `Bearer <admin_token>` | Latest package list. |
 | GET | `/agents/{agent_id}/inventory-events` | `Bearer <admin_token>` | Package changes. |
 | GET | `/agents/{agent_id}/metrics` | `Bearer <admin_token>` | Chart data; the server picks the tier. |
+| GET | `/agents/{agent_id}/ports` | `Bearer <admin_token>` | Listening ports with their scope and which are new (ADR-0007). |
+| POST | `/agents/{agent_id}/ports/accept` | `Bearer <admin_token>` | Mark a port as expected. |
 | GET | `/agents/{agent_id}/vulnerabilities` | `Bearer <admin_token>` | Scan state, counts and the vulnerable source packages with fix commands (ADR-0006). |
 | GET | `/agents/{agent_id}/vulnerability-findings` | `Bearer <admin_token>` | Single vulnerabilities, paged; filter by source package, fixable or exploited. |
 | GET, POST | `/checks` | `Bearer <admin_token>` | List site checks; add one. |
@@ -151,6 +154,7 @@ Data model (the migrations in `server/internal/db/migrations/` are the source of
 - `inventory_events`: packages added, removed or changed.
 - `checks`, `check_results`: site checks and their history.
 - `vulnerability_records` (cache of interpreted OSV records, never raw ones), `agent_vulnerabilities` (each host's findings), `kev_entries` and `kev_feed` (CISA KEV); the scan state and the stored counts are `vuln_*` columns of `agents` (ADR-0006).
+- `listening_ports`: open and closed ports, PK `(agent_id, protocol, address, port)`; closed rows are deleted after 90 days. The last report's state is in the `ports_*` columns of `agents` (ADR-0007).
 - `alerts` (at most one open alert per key) and `notifications` (Telegram outbox), see ADR-0002.
 
 ## Operator key pinning
@@ -299,13 +303,13 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 
 ## Roadmap
 
-**Status on 2026-12-22:** the code of Milestones 1 and 2 is finished, and we are in "After M2". At the owner's request, **Дежурный v1 started** on 2026-12-22 with CVE matching (OSV and CISA KEV, ADR-0006), which is done; the rest of Дежурный and RestoreRunner are not started. daemon has **not been deployed anywhere yet**, so the two steps that need a real server are open: M1 step 6 and "Connect all Join Way projects" in M2. Dogfooding is planned for later. Until then, treat behavior on real hosts as unproven.
+**Status on 2026-12-22:** the code of Milestones 1 and 2 is finished, and we are in "After M2". At the owner's request, **Дежурный v1 started** on 2026-12-22 with CVE matching (OSV and CISA KEV, ADR-0006) and listening ports (ADR-0007), which are done; the rest of Дежурный and RestoreRunner are not started. daemon has **not been deployed anywhere yet**, so the two steps that need a real server are open: M1 step 6 and "Connect all Join Way projects" in M2. Dogfooding is planned for later. Until then, treat behavior on real hosts as unproven.
 
 Built beyond the M1–M2 plan: pending package updates and reboot status (ADR-0005), a page per server, the "what needs attention" list, disk usage alerts, alert history, light and dark themes.
 
 Known gaps: partitioning of `heartbeats` (not needed at this volume), a real team handle in `.github/CODEOWNERS`, and the rest of "Before going public".
 
-> **Current focus: Hangar (Milestones 1–2 and polishing them), plus Дежурный's CVE matching (ADR-0006), which is built.** The other parts of Дежурный and all of RestoreRunner have **no dates** and are not being worked on. Do not implement their features (log reading, activity baselines, task execution, the privileged helper, backups) unless a task explicitly asks for it.
+> **Current focus: Hangar (Milestones 1–2 and polishing them), plus Дежурный's CVE matching (ADR-0006) and listening ports (ADR-0007), which are built.** The other parts of Дежурный and all of RestoreRunner have **no dates** and are not being worked on. Do not implement their features (log reading, activity baselines, task execution, the privileged helper, backups) unless a task explicitly asks for it.
 >
 > The only things from later modules that are done now are **cheap decisions that would be expensive to change later**: the root-owned operator keys file and the install-time pinning, the `heartbeats` primary key, the `capabilities` field, the `/agents/tasks` endpoint returning an empty list, and the ADR text. These are contract and schema choices, not features. Their sections in this file describe the *future* design so that Hangar code does not block it.
 
@@ -328,8 +332,9 @@ The Python server was never deployed and never held real data, so there is **not
 
 **After M2 (now): keep improving Hangar** based on what the team actually uses day to day. Move on to the next module only when Hangar is something the team would not give up.
 
-**Дежурный v1, read-only** (started; only the first item is done)
+**Дежурный v1, read-only** (started; the first two items are done)
 - Done: match inventory against OSV/KEV (the server calls the OSV API itself, ADR-0006). Alerts only on exploited CVEs with a fix, with the fix command.
+- Done: listening ports per server, with a warning for a new one that listens on every address or a public one (ADR-0007).
 - Later, no dates: higher priority for internet-exposed services.
 - Activity monitoring, baseline and deviation alerts. AI summaries. The main goal is a low false-positive rate.
 

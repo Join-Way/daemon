@@ -33,7 +33,7 @@ unit. It has no capabilities. Its only writable path is
 | Metrics (`/proc`, `statfs`), OS info | nothing | — | on |
 | Package inventory (`dpkg-query`, `rpm -qa`, `apk`) | nothing | — | on |
 | Pending updates (`apt-get -s`, `dnf -C check-update`, `apk list --upgradable`), reboot status | nothing: reads the package manager's local metadata, never refreshes it (ADR-0005) | — | on |
-| Listening ports (`/proc/net/tcp*`) | nothing | — | not built yet (Дежурный) |
+| Listening ports (`/proc/net/{tcp,udp}*`, ADR-0007) | nothing | — | on |
 | Port → owning process for other users' processes | `CAP_SYS_PTRACE` or root | not granted; ports are reported without owners | off |
 | Users, groups (`/etc/passwd`, `/etc/group`) | nothing | — | not built yet (Дежурный) |
 | System cron (`/etc/crontab`, `/etc/cron.d`, systemd timers) | nothing | — | not built yet (Дежурный) |
@@ -89,6 +89,11 @@ On every heartbeat:
 - uptime, load average, CPU count, memory and disk totals and free space;
 - capabilities (which data sources are readable).
 
+On the first heartbeat, when they change and with the package list:
+
+- listening ports: protocol, local IP address (public and internal ones) and
+  port number. No process, user or remote address.
+
 On the first heartbeat, then hourly and right after the host's package state
 changes:
 
@@ -105,7 +110,8 @@ lines or raw log lines.
 ## What leaves the control plane
 
 - **Telegram**, if configured: alert messages with the host or site name, the
-  site URL, error texts, package names, disk usage and times. Anyone in that
+  site URL, error texts, package names, disk usage, times, and new listening
+  ports with their address when it is a public one. Anyone in that
   chat, and Telegram itself, can read them.
 - **Vulnerability matching** (ADR-0006, on by default): `api.osv.dev` gets
   the distribution and release, and the names and versions of installed
@@ -119,6 +125,16 @@ lines or raw log lines.
   request.
 - **Site checks:** requests to the sites the admin added. For domain expiry
   the domain name goes to IANA, the registry's RDAP server or a WHOIS server.
+
+## Listening ports
+
+The list says what the agent's process sees in its network namespace. It is a
+warning aid, not intrusion detection: an attacker with root on the host can
+hide a socket or forge the report, a listener open for less than ten minutes
+raises nothing, and a backdoor that only connects outwards has no listening
+port. The first report of a host is trusted as expected, so review it on a
+host that may already be compromised. The server does not know the firewall.
+Ports forwarded by NAT rules alone are not seen.
 
 ## Vulnerability data is untrusted
 
