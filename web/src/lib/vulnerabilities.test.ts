@@ -50,6 +50,7 @@ const summary: VulnerabilitySummary = {
   known_exploited: 0,
   fixable: 0,
   exploited_fixable: 0,
+  kev_loaded: true,
 };
 
 function makeList(overrides: Partial<VulnerabilityList> = {}, total = 0): VulnerabilityList {

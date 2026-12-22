@@ -46,6 +46,7 @@ function makeAgent(overrides: Partial<AgentSummary> = {}): AgentSummary {
       known_exploited: 0,
       fixable: 0,
       exploited_fixable: 0,
+      kev_loaded: true,
     },
     ...overrides,
   };
@@ -268,6 +269,17 @@ describe("attentionItems", () => {
     expect(items[1]?.text).toBe(
       "h2 3, h1 1. Listed by CISA as used in real attacks. Open the server for the update commands. 2 more have no fix yet (h2 2).",
     );
+  });
+
+  it("says the exploited list is missing instead of implying there is nothing", () => {
+    const host = (status: "ok" | "pending") =>
+      makeAgent({
+        vulnerabilities: { ...makeAgent().vulnerabilities, status, total: 40, kev_loaded: false },
+      });
+    expect(attentionItems([host("pending")], [], [], NOW)).toEqual([]);
+    const items = attentionItems([host("ok")], [], [], NOW);
+    expect(items.map((i) => [i.key, i.severity])).toEqual([["kev_not_loaded:fleet", "warning"]]);
+    expect(items[0]?.text).toContain("not been loaded");
   });
 
   it("warns, without offering an update, when no exploited vulnerability has a fix", () => {

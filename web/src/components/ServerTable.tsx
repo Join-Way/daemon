@@ -22,7 +22,7 @@ import {
   usedPercent,
 } from "@/lib/format";
 import { serverHref } from "@/lib/route";
-import { fleetCounts, NO_COUNTS_REASON } from "@/lib/vulnerabilities";
+import { fleetCounts, KEV_NOT_LOADED, NO_COUNTS_REASON } from "@/lib/vulnerabilities";
 import { ExploitedBadge } from "./ExploitedBadge";
 import { levelClass } from "./levels";
 import { Sparkline } from "./MetricChart";
@@ -157,13 +157,22 @@ function Vulnerabilities({ agent }: { agent: AgentSummary }) {
       </span>
     );
   }
-  if (counts.exploited === 0 && counts.critical === 0) {
+  const quiet = counts.exploited === 0 && counts.critical === 0;
+  // "none critical" must not read as "none exploited" without the catalog.
+  const unknown = !summary.kev_loaded && summary.total > 0;
+  if (quiet && !unknown) {
     return <span className="text-xs text-muted-foreground">none critical</span>;
   }
   return (
     <div className="flex flex-col items-start gap-1">
       {counts.exploited > 0 && <ExploitedBadge count={counts.exploited} />}
       {counts.critical > 0 && <Badge variant="destructive">{counts.critical} critical</Badge>}
+      {quiet && <span className="text-xs text-muted-foreground">none critical</span>}
+      {unknown && (
+        <span className="text-xs text-warn-text" title={KEV_NOT_LOADED}>
+          exploited: unknown
+        </span>
+      )}
     </div>
   );
 }

@@ -703,8 +703,11 @@ components:
         With status error they are those of the last successful scan; with
         pending, unsupported and disabled they are all 0.
       type: object
-      required: [status, scanned_at, total, critical, high, known_exploited, fixable, exploited_fixable]
+      required: [status, scanned_at, total, critical, high, known_exploited, fixable, exploited_fixable, kev_loaded]
       properties:
+        kev_loaded:
+          type: boolean
+          description: The CISA catalog has been read. While false, no finding is marked as exploited.
         status: { $ref: "#/components/schemas/VulnerabilityStatus" }
         scanned_at: { type: string, format: date-time, nullable: true, description: Last successful scan. }
         total: { type: integer }

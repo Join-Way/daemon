@@ -7,6 +7,7 @@
 import type { AgentSummary, AlertOut, CheckOut } from "@/api/client";
 import { formatAgo, usedPercent } from "./format";
 import { serverHref } from "./route";
+import { KEV_NOT_LOADED } from "./vulnerabilities";
 
 export type Severity = "critical" | "warning";
 
@@ -42,6 +43,7 @@ const KIND_ORDER = [
   "agent_offline",
   "site_down",
   "exploited_vulnerabilities",
+  "kev_not_loaded",
   "disk",
   "cert_expiring",
   "domain_expiring",
@@ -287,6 +289,26 @@ function expiring(alert: AlertOut): AttentionItem | null {
   };
 }
 
+/** One item while findings exist that could not be checked against the catalog. */
+function catalogMissing(agents: AgentSummary[]): AttentionItem | null {
+  const unchecked = agents.filter(
+    ({ vulnerabilities: v }) =>
+      (v.status === "ok" || v.status === "error") && !v.kev_loaded && v.total > 0,
+  );
+  const [first] = unchecked;
+  if (!first) return null;
+  return {
+    key: "kev_not_loaded:fleet",
+    severity: "warning",
+    title: "Exploited vulnerabilities are not known",
+    age: null,
+    text: `${KEV_NOT_LOADED} Check that the server can reach cisa.gov; its log says why the download fails.`,
+    commands: [],
+    link: server(first),
+    agentIds: unchecked.map((a) => a.id),
+  };
+}
+
 export function attentionItems(
   agents: AgentSummary[],
   alerts: AlertOut[],
@@ -318,6 +340,8 @@ export function attentionItems(
   if (security) items.push(security);
   const attacked = exploited(agents);
   if (attacked) items.push(attacked);
+  const blind = catalogMissing(agents);
+  if (blind) items.push(blind);
   for (const check of checks) {
     if (check.status === "down") {
       items.push(siteDown(check, open("site_down", check.name), now));

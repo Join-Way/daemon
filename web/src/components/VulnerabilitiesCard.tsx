@@ -7,6 +7,7 @@ import { formatAgo } from "@/lib/format";
 import {
   filterPackages,
   hiddenExploited,
+  KEV_NOT_LOADED,
   kernelNotice,
   scanNotice,
   VULNERABILITY_FILTERS,
@@ -103,6 +104,9 @@ export function VulnerabilitiesCard({
         {data && kernelNotice(data) && (
           <p className="text-sm text-warn-text">{kernelNotice(data)}</p>
         )}
+        {counts.all > 0 && summary && !summary.kev_loaded && (
+          <p className="text-sm text-warn-text">{KEV_NOT_LOADED}</p>
+        )}
         {counts.all > 0 && (
           <>
             <Segmented
@@ -133,7 +137,9 @@ export function VulnerabilitiesCard({
                 />
               ))}
               {packages.length === 0 && (
-                <li className="px-4 py-3 text-center text-muted-foreground">{EMPTY[filter]}</li>
+                <li className="px-4 py-3 text-center text-muted-foreground">
+                  {filter === "exploited" && !summary?.kev_loaded ? KEV_NOT_LOADED : EMPTY[filter]}
+                </li>
               )}
             </ul>
             {!showAll && packages.length > PAGE && (

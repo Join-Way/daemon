@@ -145,6 +145,10 @@ export function kernelNotice(list: VulnerabilityList): string | null {
   return "The running kernel was not checked: no installed package matches it.";
 }
 
+/** Said wherever "exploited: 0" would otherwise be read from a catalog never loaded. */
+export const KEV_NOT_LOADED =
+  "The list of exploited vulnerabilities has not been loaded, so none is marked as exploited.";
+
 /** Counts for the fleet table; null when there is no current scan to count. */
 export function fleetCounts(
   summary: VulnerabilitySummary,

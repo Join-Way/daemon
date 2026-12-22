@@ -52,7 +52,7 @@ func counted(status protocol.VulnerabilityStatus) bool {
 
 // vulnerabilitySummary is the dashboard's view of one agent's findings.
 func (s *Server) vulnerabilitySummary(a db.ListAgentsRow) protocol.VulnerabilitySummary {
-	out := protocol.VulnerabilitySummary{Status: s.vulnerabilityStatus(a)}
+	out := protocol.VulnerabilitySummary{Status: s.vulnerabilityStatus(a), KevLoaded: a.KevLoaded}
 	if counted(out.Status) {
 		out.ScannedAt = utcPtr(a.VulnScannedAt)
 		out.Total, out.Critical, out.High = int(a.VulnTotal), int(a.VulnCritical), int(a.VulnHigh)

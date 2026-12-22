@@ -828,6 +828,9 @@ type VulnerabilitySummary struct {
 	Fixable int `json:"fixable"`
 	High    int `json:"high"`
 
+	// KevLoaded The CISA catalog has been read. While false, no finding is marked as exploited.
+	KevLoaded bool `json:"kev_loaded"`
+
 	// KnownExploited Findings listed in CISA KEV.
 	KnownExploited int `json:"known_exploited"`
 

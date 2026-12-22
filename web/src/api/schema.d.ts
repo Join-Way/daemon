@@ -518,6 +518,8 @@ export interface components {
          *     pending, unsupported and disabled they are all 0.
          */
         VulnerabilitySummary: {
+            /** @description The CISA catalog has been read. While false, no finding is marked as exploited. */
+            kev_loaded: boolean;
             status: components["schemas"]["VulnerabilityStatus"];
             /**
              * Format: date-time
