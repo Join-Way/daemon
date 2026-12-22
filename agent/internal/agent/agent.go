@@ -36,6 +36,11 @@ type Config struct {
 	Logger            *slog.Logger
 }
 
+// basicRetry is how long the agent keeps to the basic form after the server
+// refused the full one, before it tries the full one again. A restart tries it
+// at once.
+const basicRetry = time.Hour
+
 type runner struct {
 	cfg           Config
 	log           *slog.Logger
@@ -48,6 +53,9 @@ type runner struct {
 	// sentPorts is the last report of listening ports the server accepted;
 	// nil means the next heartbeat carries one.
 	sentPorts *collect.PortsReport
+	// basicUntil is set while the server is older than this agent: until then
+	// heartbeats have the basic form. Zero means the full form.
+	basicUntil time.Time
 }
 
 // Run enrolls if needed and then runs the heartbeat loop until ctx is done.
@@ -70,7 +78,11 @@ func Run(ctx context.Context, cfg Config) error {
 		if err := r.tick(ctx); err != nil {
 			return err
 		}
-		r.log.Info("heartbeat sent", "agent_id", r.st.AgentID)
+		if r.basicUntil.IsZero() {
+			r.log.Info("heartbeat sent", "agent_id", r.st.AgentID)
+		} else {
+			r.log.Info("basic heartbeat sent", "agent_id", r.st.AgentID)
+		}
 		return nil
 	}
 
@@ -126,7 +138,12 @@ func (r *runner) ensureEnrolled(ctx context.Context) error {
 		return err
 	}
 	api := client.New(u, r.cfg.Version)
-	reg, err := api.Register(ctx, r.cfg.EnrollToken, client.HostInfo(r.cfg.Collector.Host(r.cfg.Version)))
+	host := client.HostInfo(r.cfg.Collector.Host(r.cfg.Version))
+	reg, err := api.Register(ctx, r.cfg.EnrollToken, host)
+	// An older server refuses new host fields. The first heartbeat warns about it.
+	if errors.Is(err, client.ErrRejected) {
+		reg, err = api.Register(ctx, r.cfg.EnrollToken, client.BasicHost(host))
+	}
 	if err != nil {
 		if errors.Is(err, client.ErrUnauthorized) {
 			return errors.New("enrollment rejected: the enrollment token is wrong or expired")
@@ -170,6 +187,12 @@ func (r *runner) tick(ctx context.Context) error {
 	// sent when they changed and with each inventory.
 	ports := c.ListeningPorts()
 	stamp := c.PackageStateStamp()
+	basic := time.Now().Before(r.basicUntil)
+	if !basic && !r.basicUntil.IsZero() {
+		// Time to try the full form again. It must carry everything: a server
+		// would accept one without the new fields however old it is.
+		r.lastInventory, r.sentPorts = time.Time{}, nil
+	}
 	inventoryDue := r.lastInventory.IsZero() || time.Since(r.lastInventory) >= r.cfg.InventoryInterval ||
 		!stamp.Equal(r.packageStamp)
 	if inventoryDue {
@@ -189,23 +212,25 @@ func (r *runner) tick(ctx context.Context) error {
 		}
 	}
 
-	if inventoryDue || r.sentPorts == nil || !ports.Equal(*r.sentPorts) {
+	// The basic form has no ports.
+	if !basic && (inventoryDue || r.sentPorts == nil || !ports.Equal(*r.sentPorts)) {
 		if ports.Error != "" {
 			r.log.Warn("listening ports unavailable", "err", ports.Error)
 		}
 		req.ListeningPorts = client.ListeningPorts(ports)
 	}
 
-	if err := r.api.Heartbeat(ctx, r.st.AgentToken, req); err != nil {
+	sent, err := r.heartbeat(ctx, req, basic)
+	if err != nil {
 		if req.ListeningPorts != nil {
 			r.sentPorts = nil // the server may not have it: send it again
 		}
 		return r.wrap(err)
 	}
-	if req.ListeningPorts != nil {
+	if sent.ListeningPorts != nil {
 		r.sentPorts = &ports
 	}
-	if req.Packages != nil {
+	if sent.Packages != nil {
 		r.lastInventory, r.packageStamp = time.Now(), stamp
 	}
 
@@ -221,6 +246,34 @@ func (r *runner) tick(ctx context.Context) error {
 		// No task kinds are implemented yet; Authorize refuses everything.
 	}
 	return nil
+}
+
+// heartbeat sends req, in the basic form if basic is set or if the server
+// refuses the full one, and returns what the server accepted.
+func (r *runner) heartbeat(ctx context.Context, req protocol.HeartbeatRequest, basic bool) (protocol.HeartbeatRequest, error) {
+	var refused error
+	if !basic {
+		refused = r.api.Heartbeat(ctx, r.st.AgentToken, req)
+		if !errors.Is(refused, client.ErrRejected) {
+			if refused == nil && !r.basicUntil.IsZero() {
+				r.log.Info("the server accepts full heartbeats again")
+				r.basicUntil = time.Time{}
+			}
+			return req, refused
+		}
+	}
+	req = client.BasicHeartbeat(req)
+	if err := r.api.Heartbeat(ctx, r.st.AgentToken, req); err != nil {
+		return req, err
+	}
+	if refused != nil {
+		if r.basicUntil.IsZero() {
+			r.log.Warn("the server is older than this agent; upgrade the server. "+
+				"Until then only basic heartbeats are sent", "err", refused)
+		}
+		r.basicUntil = time.Now().Add(basicRetry)
+	}
+	return req, nil
 }
 
 func (r *runner) wrap(err error) error {
