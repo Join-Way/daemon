@@ -37,6 +37,15 @@ function makeAgent(overrides: Partial<AgentSummary> = {}): AgentSummary {
     package_manager: "apt",
     oldest_security_update_at: null,
     reboot_required_since: null,
+    vulnerabilities: {
+      status: "pending",
+      scanned_at: null,
+      total: 0,
+      critical: 0,
+      high: 0,
+      known_exploited: 0,
+      fixable: 0,
+    },
     ...overrides,
   };
 }

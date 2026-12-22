@@ -68,9 +68,9 @@ func (s *Server) Healthz(ctx context.Context, _ HealthzRequestObject) (HealthzRe
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if err := s.Pool.Ping(ctx); err != nil {
-		return Healthz503JSONResponse{Status: protocol.Unavailable}, nil
+		return Healthz503JSONResponse{Status: protocol.HealthStatusUnavailable}, nil
 	}
-	return Healthz200JSONResponse{Status: protocol.Ok}, nil
+	return Healthz200JSONResponse{Status: protocol.HealthStatusOk}, nil
 }
 
 // --- agents ---------------------------------------------------------------------
@@ -262,6 +262,7 @@ func (s *Server) summary(a db.ListAgentsRow) protocol.AgentSummary {
 		PackageCount: intPtr(a.PackageCount), PackagesUpdatedAt: utcPtr(a.PackagesUpdatedAt),
 		RebootRequired: a.RebootRequired, RebootRequiredSince: utcPtr(a.RebootRequiredSince),
 		PackageManager: packageManager(a.PackageManager), OldestSecurityUpdateAt: utcPtr(a.OldestSecurityAt),
+		Vulnerabilities: vulnerabilitySummary(),
 	}
 	// Counts stay null until the agent reported a list once: 0 would claim
 	// "up to date" for a host that was never checked.

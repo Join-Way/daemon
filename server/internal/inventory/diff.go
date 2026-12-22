@@ -19,6 +19,10 @@ type Package struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Arch    string `json:"arch"`
+	// Source package, empty when the same as Name and Version (ADR-0006).
+	// Diff ignores them: they describe a package, they do not change it.
+	SourceName    string `json:"source_name,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
 }
 
 // FromProtocol converts the heartbeat's package list (arch defaults to "").
@@ -28,6 +32,12 @@ func FromProtocol(in []protocol.Package) []Package {
 		out[i] = Package{Name: p.Name, Version: p.Version}
 		if p.Arch != nil {
 			out[i].Arch = *p.Arch
+		}
+		if p.SourceName != nil {
+			out[i].SourceName = *p.SourceName
+		}
+		if p.SourceVersion != nil {
+			out[i].SourceVersion = *p.SourceVersion
 		}
 	}
 	return out

@@ -32,6 +32,8 @@ the database URL that compose builds from `POSTGRES_PASSWORD`.
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
 `DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
+**Upgrade the server before the agents:** the API rejects unknown fields, so
+an agent newer than the server can get 422 on registration and heartbeats.
 While the package is private, run `docker login ghcr.io` first with a token
 that has the `read:packages` scope. To build the image from a checkout instead:
 

@@ -49,6 +49,9 @@ type ServerInterface interface {
 	// ListAgentPackages The latest package inventory of one host, by name.
 	// (GET /api/v1/agents/{agent_id}/packages)
 	ListAgentPackages(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
+	// ListAgentVulnerabilities Known vulnerabilities of one host's installed packages.
+	// (GET /api/v1/agents/{agent_id}/vulnerabilities)
+	ListAgentVulnerabilities(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(w http.ResponseWriter, r *http.Request, params ListAlertsParams)
@@ -326,6 +329,32 @@ func (siw *ServerInterfaceWrapper) ListAgentPackages(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListAgentVulnerabilities operation middleware
+func (siw *ServerInterfaceWrapper) ListAgentVulnerabilities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgentVulnerabilities(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAlerts operation middleware
 func (siw *ServerInterfaceWrapper) ListAlerts(w http.ResponseWriter, r *http.Request) {
 
@@ -558,6 +587,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/packages", wrapper.ListAgentPackages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/inventory-events", wrapper.ListInventoryEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/metrics", wrapper.GetAgentMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents/{agent_id}/vulnerabilities", wrapper.ListAgentVulnerabilities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/checks", wrapper.ListChecks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/checks", wrapper.CreateCheck)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/checks/{check_id}", wrapper.DeleteCheck)
@@ -1392,6 +1422,102 @@ func (response ListAgentPackages429JSONResponse) VisitListAgentPackagesResponse(
 	return err
 }
 
+type ListAgentVulnerabilitiesRequestObject struct {
+	AgentId openapi_types.UUID `json:"agent_id"`
+}
+
+type ListAgentVulnerabilitiesResponseObject interface {
+	VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error
+}
+
+type ListAgentVulnerabilities200JSONResponse VulnerabilityList
+
+func (response ListAgentVulnerabilities200JSONResponse) VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentVulnerabilities401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAgentVulnerabilities401JSONResponse) VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentVulnerabilities404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListAgentVulnerabilities404JSONResponse) VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentVulnerabilities422JSONResponse struct{ InvalidJSONResponse }
+
+func (response ListAgentVulnerabilities422JSONResponse) VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentVulnerabilities429JSONResponse struct{ TooManyAttemptsJSONResponse }
+
+func (response ListAgentVulnerabilities429JSONResponse) VisitListAgentVulnerabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAlertsRequestObject struct {
 	Params ListAlertsParams
 }
@@ -1780,6 +1906,9 @@ type StrictServerInterface interface {
 	// ListAgentPackages The latest package inventory of one host, by name.
 	// (GET /api/v1/agents/{agent_id}/packages)
 	ListAgentPackages(ctx context.Context, request ListAgentPackagesRequestObject) (ListAgentPackagesResponseObject, error)
+	// ListAgentVulnerabilities Known vulnerabilities of one host's installed packages.
+	// (GET /api/v1/agents/{agent_id}/vulnerabilities)
+	ListAgentVulnerabilities(ctx context.Context, request ListAgentVulnerabilitiesRequestObject) (ListAgentVulnerabilitiesResponseObject, error)
 	// ListAlerts Alerts, newest first (at most 200).
 	// (GET /api/v1/alerts)
 	ListAlerts(ctx context.Context, request ListAlertsRequestObject) (ListAlertsResponseObject, error)
@@ -2100,6 +2229,32 @@ func (sh *strictHandler) ListAgentPackages(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAgentPackagesResponseObject); ok {
 		if err := validResponse.VisitListAgentPackagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAgentVulnerabilities operation middleware
+func (sh *strictHandler) ListAgentVulnerabilities(w http.ResponseWriter, r *http.Request, agentId openapi_types.UUID) {
+	var request ListAgentVulnerabilitiesRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgentVulnerabilities(ctx, request.(ListAgentVulnerabilitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgentVulnerabilities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentVulnerabilitiesResponseObject); ok {
+		if err := validResponse.VisitListAgentVulnerabilitiesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
