@@ -30,7 +30,7 @@ Generate each secret separately with `openssl rand -hex 32`. Hex is safe inside
 the database URL that compose builds from `POSTGRES_PASSWORD`.
 
 This runs the released image `ghcr.io/join-way/daemon-server`. Set
-`DAEMON_VERSION` in `deploy/.env` to pin a release (for example `0.1.0`);
+`DAEMON_VERSION` in `deploy/.env` to pin a release (`X.Y.Z`, without the `v`);
 upgrade by changing it and running `docker compose … pull && docker compose … up -d`.
 **Upgrade the server before the agents:** the API rejects unknown fields, so
 an agent newer than the server can get 422 on registration and heartbeats.
@@ -46,7 +46,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml u
 The image is signed. To check it before running it:
 
 ```sh
-cosign verify ghcr.io/join-way/daemon-server:0.1.0 \
+cosign verify ghcr.io/join-way/daemon-server:X.Y.Z \
     --certificate-identity-regexp '^https://github\.com/Join-Way/daemon/\.github/workflows/release\.yml@refs/tags/v' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -100,9 +100,33 @@ Caddy gets and renews the certificate itself. Open
 
 ## 2. Operator key, once per operator, on your own machine
 
+On Linux, with the `daemon-agent` binary from a release (see step 3):
+
 ```sh
+mkdir -p ~/.config/daemon && chmod 700 ~/.config/daemon
 daemon-agent keygen -out ~/.config/daemon/operator.key
 ```
+
+Releases have no Windows or macOS build. There, run it from a checkout of this
+repository with Go installed (the version in `agent/go.mod` or newer). On macOS
+or in Git Bash:
+
+```sh
+mkdir -p ~/.config/daemon && chmod 700 ~/.config/daemon
+cd agent
+go run ./cmd/daemon-agent keygen -out ~/.config/daemon/operator.key
+```
+
+In PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\daemon"
+cd agent
+go run ./cmd/daemon-agent keygen -out "$HOME\.config\daemon\operator.key"
+```
+
+Windows does not apply Unix file modes, so keep the key inside your own user
+profile.
 
 This prints the public key and its fingerprint. The private key never goes to
 a server. Hosts pin the public key at install time. Without a pinned key a
@@ -124,12 +148,18 @@ sha256sum --ignore-missing -c checksums.txt
 tar xzf daemon-agent_*_linux_amd64.tar.gz
 ```
 
-Then, on the host:
+Then, on the host, run this one command with your operator public key and your
+address. It asks for `DAEMON_ENROLL_TOKEN`; paste it and press Enter (nothing is
+shown). The token is read inside the `sudo` shell, so it lands neither in the
+shell history nor in the `sudo` log:
 
 ```sh
-sudo DAEMON_ENROLL_TOKEN=… DAEMON_OPERATOR_KEY=… ./install.sh \
-    --server https://monitor.example.com --binary ./daemon-agent
+sudo bash -c 'read -rsp "Enrollment token: " DAEMON_ENROLL_TOKEN && echo &&
+    export DAEMON_ENROLL_TOKEN && DAEMON_OPERATOR_KEY=… ./install.sh \
+    --server https://monitor.example.com --binary ./daemon-agent'
 ```
+
+The operator key is a public key, so it may stay on the command line.
 
 Check that the printed fingerprint matches the one from `keygen`. The server
 should appear in the dashboard within a few seconds.
@@ -151,6 +181,12 @@ sudo -u daemon-agent daemon-agent -once    # one heartbeat now, prints errors
 systemd-analyze security daemon-agent      # hardening score (≈1.4)
 ./install.sh --print-unit                  # the unit the installer writes
 ```
+
+If the host reaches the server only through a proxy: `sudo` drops `HTTPS_PROXY`,
+so add `--preserve-env=HTTPS_PROXY` after `sudo` in the install and `-once`
+commands, and give the service the variable with
+`sudo systemctl edit daemon-agent` (`Environment=HTTPS_PROXY=…` under
+`[Service]`).
 
 If the server rejects the agent token, the agent exits with code 3 and
 systemd stops restarting it. To re-enroll, remove
@@ -197,6 +233,10 @@ You get a message when a problem opens and when it is resolved:
 | Security updates not installed | a security update waits longer than `DAEMON_SECURITY_UPDATE_WARN_DAYS` (3) |
 | Reboot required | the host waits for a reboot longer than `DAEMON_REBOOT_WARN_DAYS` (7) |
 | Disk almost full | disk used reaches `DAEMON_DISK_WARN_PCT` (80%) or `DAEMON_DISK_CRIT_PCT` (90%); closes only when usage falls 5 points below the warning threshold, so a disk hovering near it does not flap. Silent hosts are not judged |
+
+After the server was stopped or asleep, or lost its database, it waits about two
+minutes (the offline threshold plus 15 s) before it announces a new offline
+server or site, so agents can report first. Alerts already open stay open.
 
 Updates are read from the host's package manager as it already knows them;
 the agent never runs `apt-get update` or `dnf makecache` (that needs root and

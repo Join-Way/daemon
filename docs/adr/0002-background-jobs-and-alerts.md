@@ -51,6 +51,29 @@ uses River instead, see ADR-0003. The guarantees below are unchanged.)
 - Without Telegram settings, alerts are still recorded and shown in the UI,
   and notifications are marked as skipped.
 
+### No outage alerts for the server's own absence
+
+A server that was stopped or suspended (a laptop asleep, a paused VM), or that
+lost its database, heard from no agent in the meantime, so every
+`last_seen_at` looks old. Judging them at once would send a false "offline" and,
+a moment later, "back online" for each host.
+
+- A pause of more than 45 s (three intervals) between successful evaluations,
+  or no earlier evaluation at all, is such an absence. After it, no new
+  `agent_offline` or `site_down` alert is opened until evaluations have run
+  without a break for the offline threshold plus one interval (105 s by
+  default). Alerts already open are neither resolved nor repeated, and they
+  resolve as usual when the host or site is back. Other kinds are not delayed.
+- A host that is really down is therefore announced at most that much later.
+- Site checks are held too: a network that is still down after waking can fail
+  two checks in a row.
+- The history is River's completed `evaluate_alerts` jobs in `river_job`, so no
+  migration is needed. Because it is in the database, restarts do not start the
+  wait over (a server that restarts often still alerts, as long as it is away
+  for less than 45 s each time), and replicas share it. The times are
+  wall-clock: Go's monotonic clock stops during suspend on Linux. If the clock
+  steps back, newer entries are ignored.
+
 ### Site checks
 
 - A check is one URL. Each run does an HTTP GET with a timeout and does not

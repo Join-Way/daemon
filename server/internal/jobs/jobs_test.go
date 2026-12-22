@@ -290,7 +290,7 @@ func TestEnqueueDueChecksQueuesOneJobPerCheck(t *testing.T) {
 
 func (e *tenv) evaluate(now time.Time) alerts.Counts {
 	e.t.Helper()
-	c, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), now)
+	c, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), now, false)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -429,7 +429,7 @@ func TestConcurrentEvaluationsOpenOneAlert(t *testing.T) {
 	errs := make(chan error, 4)
 	for range 4 {
 		wg.Go(func() {
-			_, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), time.Now())
+			_, err := alerts.Evaluate(e.ctx, e.pool, Thresholds(testConfig()), time.Now(), false)
 			errs <- err
 		})
 	}

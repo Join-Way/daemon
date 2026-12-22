@@ -4,7 +4,7 @@ Context for coding agents working in this repository. Read this before any task.
 
 ## What daemon is
 
-daemon is a developer tool for agencies and studios that maintain many client projects on their own servers. It is built by Join Way (repo `join-way/daemon`). The repo is private for now and is planned to become open source, so write every commit as if it were already public.
+daemon is a developer tool for agencies and studios that maintain many client projects on their own servers. It is built by Join Way (repo `join-way/daemon`). The repo is public: never put client names, domains, addresses or other private details into code, docs, commits or pull requests.
 
 One product, three modules, built in this order:
 
@@ -17,7 +17,7 @@ Product rule: every module adds new *task types* to the **same agent**, never a 
 ### Who it is for: single project is first-class
 
 Two kinds of users, one product:
-- **A solo developer or small team with one product** (for example one VPS running one site). This is the most common open-source user and the main source of adoption. Our own first case: `monitor.miyaly-bus.kz` watching the MiyalyBus VPS.
+- **A solo developer or small team with one product** (for example one VPS running one site). This is the most common open-source user and the main source of adoption.
 - **An agency with many client projects.** The paying customer later.
 
 Rules:
@@ -345,6 +345,6 @@ The Python server was never deployed and never held real data, so there is **not
 
 ## Before going public
 
-Done: LICENSE files, the threat-model doc, signed releases.
+Done: LICENSE files, the threat-model doc, signed releases, README with a quick start, CONTRIBUTING.md, SECURITY.md (reports go through GitHub Security Advisories), Dependabot.
 
-Still to do: README with a 5-minute install and a demo GIF, CONTRIBUTING.md, CLA, **SECURITY.md** (private disclosure address, response SLA, GitHub Security Advisories enabled), Dependabot/Renovate. Pick a searchable name: "daemon" is the working name.
+Still to do: a demo GIF in the README, CLA, a response SLA in SECURITY.md, turn on private vulnerability reporting in the repository settings (GitHub offers it for public repositories only). Pick a searchable name: "daemon" is the working name.

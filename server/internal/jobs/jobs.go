@@ -121,7 +121,8 @@ func NewClient(d Deps) (*river.Client[pgx.Tx], error) {
 		Workers:      workers,
 		PeriodicJobs: jobs,
 		// Frequent periodic jobs would fill river_job; keep finished ones briefly.
-		CompletedJobRetentionPeriod: time.Hour,
+		// EvaluateAlerts reads them back, so never shorter than it looks.
+		CompletedJobRetentionPeriod: max(time.Hour, 2*outageGrace(d.Config.OfflineAfter)),
 	})
 }
 
@@ -219,7 +220,11 @@ func Thresholds(c config.Config) alerts.Thresholds {
 }
 
 func (w *evaluateAlertsWorker) Work(ctx context.Context, _ *river.Job[EvaluateAlertsArgs]) error {
-	counts, err := alerts.Evaluate(ctx, w.d.Pool, Thresholds(w.d.Config), w.d.Now().UTC())
+	client, err := river.ClientFromContextSafely[pgx.Tx](ctx)
+	if err != nil {
+		return err
+	}
+	counts, err := EvaluateAlerts(ctx, w.d.Pool, client, w.d.Config, w.d.Now().UTC())
 	if err == nil && counts != (alerts.Counts{}) {
 		w.d.Log.Info("alerts evaluated", "opened", counts.Opened, "resolved", counts.Resolved, "escalated", counts.Escalated)
 	}
