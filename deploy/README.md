@@ -83,9 +83,33 @@ Caddy gets and renews the certificate itself. Open
 
 ## 2. Operator key, once per operator, on your own machine
 
+On Linux, with the `daemon-agent` binary from a release (see step 3):
+
 ```sh
+mkdir -p ~/.config/daemon && chmod 700 ~/.config/daemon
 daemon-agent keygen -out ~/.config/daemon/operator.key
 ```
+
+Releases have no Windows or macOS build. There, run it from a checkout of this
+repository with Go installed (the version in `agent/go.mod` or newer). On macOS
+or in Git Bash:
+
+```sh
+mkdir -p ~/.config/daemon && chmod 700 ~/.config/daemon
+cd agent
+go run ./cmd/daemon-agent keygen -out ~/.config/daemon/operator.key
+```
+
+In PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.config\daemon"
+cd agent
+go run ./cmd/daemon-agent keygen -out "$HOME\.config\daemon\operator.key"
+```
+
+Windows does not apply Unix file modes, so keep the key inside your own user
+profile.
 
 This prints the public key and its fingerprint. The private key never goes to
 a server. Hosts pin the public key at install time. Without a pinned key a
