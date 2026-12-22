@@ -4,7 +4,7 @@ Context for coding agents working in this repository. Read this before any task.
 
 ## What daemon is
 
-daemon is a developer tool for agencies and studios that maintain many client projects on their own servers. It is built by Join Way (repo `join-way/daemon`). The repo is private for now and is planned to become open source, so write every commit as if it were already public.
+daemon is a developer tool for agencies and studios that maintain many client projects on their own servers. It is built by Join Way (repo `join-way/daemon`). The repo is public: never put client names, domains, addresses or other private details into code, docs, commits or pull requests.
 
 One product, three modules, built in this order:
 

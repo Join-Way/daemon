@@ -40,7 +40,7 @@ server it watches, an outage takes down the alerts too and you hear nothing.
 Run the control plane on a second small host, or add an external uptime check
 ([details](deploy/README.md#do-not-monitor-a-host-only-from-itself)).
 
-While the repository and image are private, you need access to them and
+While the server image is private, you need access to it and
 `docker login ghcr.io` with a `read:packages` token.
 
 **1. Control plane.**
