@@ -179,9 +179,10 @@ func canRead(path string) bool {
 // and helper are false until those features exist and are granted.
 func (c *Collector) Capabilities() map[string]any {
 	return map[string]any{
-		"auth_logs":   c.AuthLogs(),
-		"packages":    c.PackageManager(),
-		"port_owners": false,
-		"helper":      false,
+		"auth_logs":       c.AuthLogs(),
+		"packages":        c.PackageManager(),
+		"port_owners":     false,
+		"listening_ports": canRead(c.path("/proc/net/tcp")),
+		"helper":          false,
 	}
 }
