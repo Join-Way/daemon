@@ -1,0 +1,55 @@
+# Weekly updates. Minor and patch updates come as one pull request per
+# ecosystem; each major update gets its own.
+#
+# Commits are "chore(deps): …" so that release-please does not start a release
+# for them.
+#
+# Go: the modules are members of go.work. Dependabot can leave go.work.sum
+# incomplete when it works from a member directory
+# (dependabot/dependabot-core#16519). The go command adds missing sums itself;
+# commit the change if it shows up.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: [/agent, /protocol, /server]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
