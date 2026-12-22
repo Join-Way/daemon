@@ -141,6 +141,16 @@ func TestClockSteppedBackHoldsOfflineAlerts(t *testing.T) {
 	}
 }
 
+func TestSiteDownWaitsForTheGraceOtherAlertsDoNot(t *testing.T) {
+	e := newTEnv(t)
+	id := e.addCheck("https://shop.example.com/")
+	e.exec("UPDATE checks SET status = 'down', cert_expires_at = $2 WHERE id = $1", id, downtimeStart.Add(48*time.Hour))
+	opened := e.run(downtimeStart, 3*time.Minute)
+	if len(opened) != 2 || opened[0] != 0 || opened[1] != 105*time.Second {
+		t.Fatalf("certificate at once, site after the grace: %v", opened)
+	}
+}
+
 // The history EvaluateAlerts reads is what a running River client writes.
 func TestRunningClientRecordsEvaluations(t *testing.T) {
 	e := newTEnv(t)

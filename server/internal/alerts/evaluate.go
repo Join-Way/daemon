@@ -212,7 +212,7 @@ func severityFor(daysLeft, criticalDays int) string {
 // Evaluate reconciles open alerts with current problems in one transaction.
 // Concurrent evaluations (several replicas) are serialized by an advisory lock.
 //
-// With holdOutages no new offline alert is opened: the server has
+// With holdOutages no new offline or site down alert is opened: the server has
 // not been watching long enough to tell an outage from its own absence. Open
 // ones are updated and resolved as usual.
 func Evaluate(ctx context.Context, pool *pgxpool.Pool, th Thresholds, now time.Time, holdOutages bool) (Counts, error) {
@@ -244,7 +244,7 @@ func Evaluate(ctx context.Context, pool *pgxpool.Pool, th Thresholds, now time.T
 			}
 			a, exists := openByKey[p.Key]
 			if !exists {
-				if holdOutages && p.Kind == KindAgentOffline {
+				if holdOutages && (p.Kind == KindAgentOffline || p.Kind == KindSiteDown) {
 					continue
 				}
 				id, err := q.OpenAlert(ctx, db.OpenAlertParams{
