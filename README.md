@@ -119,7 +119,7 @@ and [ADR-0003](docs/adr/0003-go-server.md).
 
 ## Development
 
-Requirements: Go (see `server/go.mod`), Node 24, Docker (PostgreSQL for
+Requirements: Go (see `server/go.mod`), Node 26, Docker (PostgreSQL for
 tests, sqlc for code generation). `go.work` ties the three Go modules together.
 
 ```sh
