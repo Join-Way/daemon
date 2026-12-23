@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.4.0](https://github.com/Join-Way/daemon/compare/v0.3.0...v0.4.0) (2026-12-23)
+
+
+### Features
+
+* **agent:** read listening ports from /proc/net ([4f3c5ef](https://github.com/Join-Way/daemon/commit/4f3c5ef2041317609255bfe315680ea6177e7ea1))
+* **agent:** report source packages and the os-release ID ([0c1784e](https://github.com/Join-Way/daemon/commit/0c1784ed6e9cecd82f575e9f1caea4c780942356))
+* **agent:** send listening ports when they change and with the inventory ([2a81a7f](https://github.com/Join-Way/daemon/commit/2a81a7f3d8f75328c692975b6d34d9c7a1f7114c))
+* **api:** let a heartbeat carry the listening ports ([8cd9079](https://github.com/Join-Way/daemon/commit/8cd90799ee0177981c300a6674ebcbe0d8c1d531))
+* **api:** list a host's listening ports and mark one as expected ([12e4ca5](https://github.com/Join-Way/daemon/commit/12e4ca5ed694249e28dcfd3aa75fed89cf152c2e))
+* match installed packages against known vulnerabilities ([00f23be](https://github.com/Join-Way/daemon/commit/00f23bebcc41f9f8aca427c3948e6b327757d363))
+* serve vulnerability findings grouped by source package ([f93efde](https://github.com/Join-Way/daemon/commit/f93efdefaeaf99b3f1b56276ebeece1fe488ac0f))
+* **server:** add an OSV API client ([e5fcdf6](https://github.com/Join-Way/daemon/commit/e5fcdf6f050f6b7a0698c73bbe8373d96c72ddab))
+* **server:** add the vulnerability API contract and keep source packages ([c0c17a2](https://github.com/Join-Way/daemon/commit/c0c17a23eb768a537aea00041d1af3124521c6a5))
+* **server:** alert on exploited vulnerabilities that have a fix ([81ee3e7](https://github.com/Join-Way/daemon/commit/81ee3e75e56760f3697175808078e2d12794bb95))
+* **server:** build the command that fixes vulnerable packages ([7cac9a7](https://github.com/Join-Way/daemon/commit/7cac9a70245b2b76e131d291ef2bdaf2610c8233))
+* **server:** download the CISA KEV catalog ([998fd43](https://github.com/Join-Way/daemon/commit/998fd43379c4207b3b1bb9849edb39a8c6d6e8f9))
+* **server:** keep each host's listening ports ([a5187b3](https://github.com/Join-Way/daemon/commit/a5187b314b220625d1ce168f982269a75e007461))
+* **server:** read what an OSV record says about a package ([8707df0](https://github.com/Join-Way/daemon/commit/8707df04d5c6db1b9a94e789650e3cb332d89e62))
+* **server:** scan hosts against OSV and CISA KEV ([d48487f](https://github.com/Join-Way/daemon/commit/d48487f6ab70aef6909a9b8c047a5bb1f87184e3))
+* **server:** store vulnerability findings and scan state ([0b9ee44](https://github.com/Join-Way/daemon/commit/0b9ee447418d6d5940983e38269f818d5f659b1f))
+* **server:** turn installed packages into OSV queries ([1497cbb](https://github.com/Join-Way/daemon/commit/1497cbbe500f2184d590ca5d22af2227ef272bad))
+* **server:** warn about new listening ports ([e30f082](https://github.com/Join-Way/daemon/commit/e30f0821fed179072b27e84f1057c782e66350ee))
+* show listening ports and warn about new ones ([6d5a1cc](https://github.com/Join-Way/daemon/commit/6d5a1cca26d87fe294737a09197774efe4828449))
+* **web:** call exploited vulnerabilities critical only when they have a fix ([6b0cd1f](https://github.com/Join-Way/daemon/commit/6b0cd1f97772146d346c79fbbf08e3eabc778e3a))
+* **web:** filter and describe vulnerable source packages ([ed14f92](https://github.com/Join-Way/daemon/commit/ed14f92a0f6635f14a5f928db32022cb35872028))
+* **web:** list exploited vulnerabilities in what needs attention ([5aa95b9](https://github.com/Join-Way/daemon/commit/5aa95b9f462975e3722599be4a3a538adb5143f3))
+* **web:** list new listening ports in what needs attention ([be1fbf6](https://github.com/Join-Way/daemon/commit/be1fbf65bc7f6a20cdd2eae4e37eb88002a6c3ba))
+* **web:** open a package to read its vulnerabilities page by page ([7035762](https://github.com/Join-Way/daemon/commit/70357626146408d5bf06ca55c742e59129f58c00))
+* **web:** show a server's known vulnerabilities ([553b986](https://github.com/Join-Way/daemon/commit/553b986b08cd80e8be9c9cd4feb88b7fea92741a))
+* **web:** show a server's listening ports and mark them as expected ([7e7336a](https://github.com/Join-Way/daemon/commit/7e7336a23ccb4d4a8533ccc54889ac12b3a14b82))
+* **web:** show exploited and critical counts in the fleet table ([b4ebd2c](https://github.com/Join-Way/daemon/commit/b4ebd2c75b5c78aae8dbe5916ad9ddf85abe5909))
+* **web:** show vulnerabilities as one row per package to update ([2e0f1a5](https://github.com/Join-Way/daemon/commit/2e0f1a54f5ae2e2a73064f354b1162f956c80984))
+
+
+### Bug Fixes
+
+* **agent:** add the basic form of a request for an older server ([262c920](https://github.com/Join-Way/daemon/commit/262c92072f6348bf7c384aa9c62f2214f8c3d1ce))
+* **agent:** keep reporting to a server older than the agent ([b43db8a](https://github.com/Join-Way/daemon/commit/b43db8a1d831c591764fc15d75b7107ed14953ef))
+* **agent:** keep reporting to a server older than the agent ([3b16e69](https://github.com/Join-Way/daemon/commit/3b16e699c4f5479ef041e9e661a56d32583453a7))
+* keep Alpine kernel findings until the reboot, and say when the kernel was left out ([5b16dcc](https://github.com/Join-Way/daemon/commit/5b16dccaafe6a0da46ad614421fc5e43a5b56419))
+* say when the list of exploited vulnerabilities was never loaded ([b8d85cd](https://github.com/Join-Way/daemon/commit/b8d85cdb50a40a4161c7873aeab992a8c5e69dd3))
+* **server:** call a release without OSV records unsupported ([1a7fc25](https://github.com/Join-Way/daemon/commit/1a7fc2555883862fb38e6135601a74361b1e9c30))
+* **server:** do not count jQuery in gcc's docs as exploited ([4e4861e](https://github.com/Join-Way/daemon/commit/4e4861eee09e648d079f24925548eeb72e0314a4))
+* **server:** do not offer a fix from another RPM module stream ([0206752](https://github.com/Join-Way/daemon/commit/02067523e8981dff6b0fe8bdf089a98385c251c8))
+* **server:** hold new offline alerts after downtime or sleep ([77dd14f](https://github.com/Join-Way/daemon/commit/77dd14fc4fc84708b453f6c8f1506f5b76937b56))
+* **server:** hold new site down alerts after downtime or sleep ([ecb2c6f](https://github.com/Join-Way/daemon/commit/ecb2c6fa96c96da5f3256ae1fceaef57cb903853))
+* **server:** keep the failure backoff and a minimum interval between scans ([87b14fa](https://github.com/Join-Way/daemon/commit/87b14fa0e957bac3e0a74ebd0f71170c1b20f6d1))
+* **server:** limit what one host can make the scanner do ([9dfa71c](https://github.com/Join-Way/daemon/commit/9dfa71c732b5ab6c63dd24870dfc1e2c7170cff8))
+* **server:** no false offline alerts after sleep or downtime ([5aa4468](https://github.com/Join-Way/daemon/commit/5aa44687b86137d14c173d883fcf068db35b7319))
+* **server:** refuse package names apt would read as a removal ([0ebfadb](https://github.com/Join-Way/daemon/commit/0ebfadb70eeca1e31e0e82c0b1bdd1f75e5d94a9))
+* **server:** say when a late message's event happened ([4f74cb9](https://github.com/Join-Way/daemon/commit/4f74cb9d5b467c6a1695f66b4643aa7aa17a8fbe))
+* **server:** send alert messages in order and say when they are late ([a8a41d1](https://github.com/Join-Way/daemon/commit/a8a41d1595a158637e9571d87278ca1ca30fb8ba))
+* **server:** send the messages of one alert in order ([09a9486](https://github.com/Join-Way/daemon/commit/09a948650a8dad6ed305653b0c6aa312ae78bdaf))
+* **server:** wait as Telegram asks and give up refused messages ([9d8102f](https://github.com/Join-Way/daemon/commit/9d8102f5b97d4ecd494e93adde0c34fbaa2bc205))
+* **web:** count a port once in what needs attention ([2f44e80](https://github.com/Join-Way/daemon/commit/2f44e80dd37d1997c507bb45e9c287eac40d6a82))
+* **web:** say how current the list of listening ports is ([5012096](https://github.com/Join-Way/daemon/commit/5012096b0a1ff5489edad85ba0b707b4f7580b89))
+* **web:** say in full that filtered findings are not shown ([392058f](https://github.com/Join-Way/daemon/commit/392058fabfc9e5bbca93f57edf8d2a566bcccb3a))
+* **web:** say that some UDP ports are left out ([d2e41ae](https://github.com/Join-Way/daemon/commit/d2e41ae985c1d90dd5d410464efa1987cc2a7a5f))
+
 ## [0.3.0](https://github.com/Join-Way/daemon/compare/v0.2.0...v0.3.0) (2026-12-17)
 
 
