@@ -6,15 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/join-way/daemon/server/internal/db"
 )
 
 // MaxBackoff caps the wait between delivery attempts.
@@ -73,10 +67,45 @@ func (t Telegram) Send(ctx context.Context, text string) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return t.redact(fmt.Errorf("telegram API %d: %s", resp.StatusCode, snippet))
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+		return apiError(resp.StatusCode, Redact(string(snippet), t.Token))
 	}
 	return nil
+}
+
+// APIError is an answer of the Bot API that refuses a message.
+type APIError struct {
+	Status      int
+	Description string
+	// RetryAfter is how long Telegram asks to wait when it limits the rate.
+	RetryAfter time.Duration
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("telegram API %d: %s", e.Status, e.Description)
+}
+
+func apiError(status int, body string) *APIError {
+	var answer struct {
+		Description string `json:"description"`
+		Parameters  struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
+	}
+	e := &APIError{Status: status, Description: body} // not every proxy answers in JSON
+	if json.Unmarshal([]byte(body), &answer) == nil && answer.Description != "" {
+		e.Description = answer.Description
+		e.RetryAfter = time.Duration(max(0, answer.Parameters.RetryAfter)) * time.Second
+	}
+	return e
+}
+
+// refusesMessage tells that Telegram rejects this text, not the bot or the
+// chat: sending it again cannot succeed. Every complaint about the chat names
+// it ("chat not found", "not enough rights to send text messages to the
+// chat"); a blocked bot or a wrong token have their own statuses.
+func (e *APIError) refusesMessage() bool {
+	return e.Status == http.StatusBadRequest && !strings.Contains(strings.ToLower(e.Description), "chat")
 }
 
 func (t Telegram) redact(err error) error {
@@ -93,62 +122,4 @@ func Redact(text, secret string) string {
 		return text
 	}
 	return strings.ReplaceAll(text, secret, "***")
-}
-
-// DeliveryCounts reports one delivery run.
-type DeliveryCounts struct {
-	Sent, Skipped, Failed int
-}
-
-// Deliver sends due notifications from the outbox. With sender == nil
-// (Telegram not configured) they are marked as skipped, so enabling Telegram
-// later does not flood the chat with old alerts.
-func Deliver(ctx context.Context, pool *pgxpool.Pool, sender Sender, lang string, now time.Time, batch int32, log *slog.Logger) (DeliveryCounts, error) {
-	var counts DeliveryCounts
-	err := db.InTx(ctx, pool, func(q *db.Queries, _ pgx.Tx) error {
-		counts = DeliveryCounts{}
-		rows, err := q.ClaimDueNotifications(ctx, db.ClaimDueNotificationsParams{NextAttemptAt: now, Limit: batch})
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			n, a := row.Notification, row.Alert
-			if sender == nil {
-				if err := q.MarkNotificationSent(ctx, db.MarkNotificationSentParams{ID: n.ID, SentAt: &now, Skipped: true}); err != nil {
-					return err
-				}
-				counts.Skipped++
-				continue
-			}
-			text := Render(Message{
-				Kind: a.Kind, Severity: a.Severity, Subject: a.Subject, Details: a.Details,
-				OpenedAt: a.OpenedAt, ResolvedAt: a.ResolvedAt,
-			}, n.Event, lang)
-			if sendErr := sender.Send(ctx, text); sendErr != nil {
-				attempts := n.Attempts + 1
-				msg := truncate(sendErr.Error(), 500)
-				if err := q.MarkNotificationFailed(ctx, db.MarkNotificationFailedParams{
-					ID: n.ID, Attempts: attempts, NextAttemptAt: now.Add(Backoff(int(attempts))), LastError: &msg,
-				}); err != nil {
-					return err
-				}
-				counts.Failed++
-				log.Warn("telegram delivery failed", "notification", n.ID, "attempt", attempts, "error", msg)
-				continue
-			}
-			if err := q.MarkNotificationSent(ctx, db.MarkNotificationSentParams{ID: n.ID, SentAt: &now, Skipped: false}); err != nil {
-				return err
-			}
-			counts.Sent++
-		}
-		return nil
-	})
-	return counts, err
-}
-
-func truncate(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
