@@ -35,7 +35,8 @@ read its ports, its port alerts neither open nor resolve.
 ## Consequences
 
 - **Upgrade the server before the agents:** an older server answers 422 to
-  the new heartbeat field.
+  the new heartbeat field, and the agent sends basic heartbeats without the
+  ports (ADR-0008).
 - A service on a random TCP port (some RPC daemons, `docker run -P`) is new
   after every restart. A UDP service inside the local port range (WireGuard's
   51820) is not seen.

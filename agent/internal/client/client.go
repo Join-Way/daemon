@@ -25,6 +25,10 @@ const maxResponseBytes = 1 << 20
 // must stop and ask for re-enrollment; it never re-enrolls on its own.
 var ErrUnauthorized = errors.New("server rejected the agent credentials (401)")
 
+// ErrRejected means the server found that the request does not match its
+// contract. An older server says so about fields it does not know.
+var ErrRejected = errors.New("server rejected the request (422)")
+
 // Client is an API v1 client.
 type Client struct {
 	base      *url.URL
@@ -141,6 +145,9 @@ func (c *Client) do(ctx context.Context, method, path, token string, in any, wan
 
 	if resp.StatusCode == http.StatusUnauthorized {
 		return fmt.Errorf("%s %s: %w", method, path, ErrUnauthorized)
+	}
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return fmt.Errorf("%s %s: %w: %s", method, path, ErrRejected, snippet(data))
 	}
 	if resp.StatusCode != want {
 		return fmt.Errorf("%s %s: unexpected status %d: %s", method, path, resp.StatusCode, snippet(data))

@@ -260,6 +260,7 @@ The unprivileged agent hands the task over; the helper verifies and executes it.
 - Identity is stored at `/var/lib/daemon-agent/state.json`, owned by `daemon-agent`, mode 0600, written atomically, with `state_version`. Operator keys live separately in root-owned `/etc/daemon-agent/operator-keys.json`, which the agent only reads (see "Operator key pinning"). Never merge the two.
 - Flags/env: `-server`/`DAEMON_SERVER`, `-enroll-token`/`DAEMON_ENROLL_TOKEN` (first run only), `-state`, `-operator-keys` (path to the read-only keys file), `-disk`, `-interval` (30s), `-inventory-interval` (1h), `-once` (one heartbeat and exit, used to test an install), `-version` (set via `-ldflags "-X main.version=…"`).
 - A missing metric source yields zero values, not a crash: a partial heartbeat beats none.
+- When the server refuses a request with 422, the agent sends the basic form (ADR-0008). A new request field stays out of the allowlist in `agent/internal/client/basic.go`.
 - Linux-only code (`statfs`, anything `syscall`-specific) goes behind `//go:build linux`, with a `//go:build !linux` stub so the team can build and run unit tests on **Windows** and macOS. The agent only *ships* for Linux.
 - Windows dev specifics:
   - Tests that check Unix file modes (the 0600 state file) are skipped with `if runtime.GOOS == "windows" { t.Skip(...) }`, because Windows does not report Unix permissions. Do not weaken the check on Linux.
