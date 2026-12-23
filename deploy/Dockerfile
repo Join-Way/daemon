@@ -13,7 +13,7 @@ COPY web/ ./
 RUN npm run build
 
 # --- server: static Go binary with the SPA embedded ------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS server
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS server
 ARG VERSION=dev
 ARG TARGETOS TARGETARCH
 # The server module alone (it reaches protocol/ through its replace directive);
