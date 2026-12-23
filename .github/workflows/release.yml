@@ -40,7 +40,7 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: anchore/sbom-action/download-syft@v0.24.4
@@ -81,7 +81,7 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: anchore/sbom-action/download-syft@v0.24.4

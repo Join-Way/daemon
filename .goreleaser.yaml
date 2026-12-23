@@ -3,7 +3,7 @@
 #
 #   goreleaser release --snapshot --clean    # local dry run (needs Node for the web UI)
 #
-# The release job needs goreleaser v2, Node 24, syft and cosign, and
+# The release job needs goreleaser v2, Node 26, syft and cosign, and
 # `id-token: write` for keyless signing.
 version: 2
 project_name: daemon
