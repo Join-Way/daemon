@@ -27,7 +27,7 @@ jobs:
       DAEMON_DATABASE_URL: postgresql://daemon:daemon@localhost:5432/daemon_e2e
       E2E_EXPECT_PACKAGES: "1"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
