@@ -186,6 +186,64 @@ func (f *fakeSources) fetchCount() int {
 	return n
 }
 
+// failLast is the transport of an OSV client. It holds back a failed record
+// answer until the client has read arrive whole records: the failure cancels
+// the other requests, so what is saved would otherwise depend on timing.
+type failLast struct {
+	t      *testing.T
+	arrive int
+	read   chan struct{} // one value per record read to its end
+}
+
+func (l *failLast) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil || !strings.HasPrefix(r.URL.Path, "/v1/vulns/") {
+		return resp, err
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		resp.Body = &readBody{ReadCloser: resp.Body, read: l.read}
+	case http.StatusBadRequest:
+		timeout := time.After(10 * time.Second)
+		for n := range l.arrive {
+			select {
+			case <-l.read:
+			case <-r.Context().Done():
+				_ = resp.Body.Close()
+				return nil, r.Context().Err()
+			case <-timeout:
+				l.t.Errorf("%d of %d records were read before the failure", n, l.arrive)
+				return resp, nil
+			}
+		}
+	}
+	return resp, nil
+}
+
+// readBody reports on Close that its reader got all of it.
+type readBody struct {
+	io.ReadCloser
+	read chan<- struct{}
+	eof  bool
+}
+
+func (b *readBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	b.eof = b.eof || err == io.EOF
+	return n, err
+}
+
+func (b *readBody) Close() error {
+	if b.eof {
+		b.eof = false
+		select {
+		case b.read <- struct{}{}:
+		default: // nothing is waiting for it
+		}
+	}
+	return b.ReadCloser.Close()
+}
+
 type scanEnv struct {
 	*env
 	sources *fakeSources
@@ -539,6 +597,11 @@ func TestInterruptedFetchResumesAndMissingRecordsAreSkipped(t *testing.T) {
 	e := newScanEnv(t, debianRecords()...)
 	e.sources.failID = "DEBIAN-CVE-2026-0005"
 	e.sources.missing = "DEBIAN-CVE-2026-0002"
+	// Seven records are wanted, fewer than the workers, so all are asked for at
+	// once. Five arrive; 0002 is missing and 0005 fails after them.
+	e.scanner.OSV = vulns.NewOSVClient(e.sources.url, &http.Client{
+		Transport: &failLast{t: t, arrive: 5, read: make(chan struct{}, 5)},
+	})
 	id, _ := e.debian("web-1")
 	e.scan(1)
 	body := e.vulnerabilities(id)
@@ -550,9 +613,9 @@ func TestInterruptedFetchResumesAndMissingRecordsAreSkipped(t *testing.T) {
 	before := e.sources.fetchCount()
 	e.clock = e.clock.Add(vulnscan.FirstRetry)
 	e.scan(1)
-	// Only what did not arrive the first time (at least the failed record).
-	if got := e.sources.fetchCount() - before; got < 1 || got >= 6 {
-		t.Errorf("second attempt fetched %d records", got)
+	// Only the failed record: what arrived the first time was saved.
+	if got := e.sources.fetchCount() - before; got != 1 {
+		t.Errorf("second attempt fetched %d records, want 1", got)
 	}
 	total, list := e.findings(id, "")
 	if total != 4 || slices.Contains(ids(list), "0002") {
