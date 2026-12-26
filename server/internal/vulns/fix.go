@@ -45,7 +45,7 @@ func FixCommand(osID string, binaries []string) string {
 	list := strings.Join(slices.Compact(names), " ")
 
 	switch osID {
-	case "debian", "ubuntu":
+	case "debian", "ubuntu", "linuxmint":
 		if NeedsReboot(osID, names) {
 			return "sudo apt-get update && sudo apt-get dist-upgrade"
 		}
@@ -65,7 +65,7 @@ func FixCommand(osID string, binaries []string) string {
 func NeedsReboot(osID string, binaries []string) bool {
 	var re *regexp.Regexp
 	switch osID {
-	case "debian", "ubuntu":
+	case "debian", "ubuntu", "linuxmint":
 		re = debImageRe
 	case "rocky", "almalinux":
 		re = rpmKernelImageRe

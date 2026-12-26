@@ -3,6 +3,7 @@ package vulns
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -184,5 +185,33 @@ func TestTargetsSkipsUnusablePackages(t *testing.T) {
 	})
 	if len(got) != 0 {
 		t.Errorf("got %d targets", len(got))
+	}
+}
+
+func TestTargetsLinuxMintBuilds(t *testing.T) {
+	// Versions from a real Linux Mint 22.3 install.
+	mint := []Package{
+		pkg("firefox 146.0.1+linuxmint1+zena"),
+		pkg("packagekit 1.2.8+mint2+xia"),
+		pkg("libthunarx-3-0 4.18.8+mint1 thunar"),
+		pkg("transmission-gtk 4.0.5-1build5mint1+wilma transmission"),
+		pkg("base-files 13ubuntu10mint22.3.0"),
+		pkg("zenity 3.44.2-1+wilma"),
+		pkg("ubuntu-system-adjustments 2025.12.16-zena"),
+	}
+	ubuntu := []Package{pkg("openssl 3.0.13-0ubuntu3.6"), pkg("bash 5.2.21-2ubuntu4")}
+	all := append(slices.Clone(mint), ubuntu...)
+
+	got := render(Targets(Host{OSID: "linuxmint", OSVersionID: "22.3"}, "Ubuntu:24.04:LTS", all))
+	want := []string{
+		"bash 5.2.21-2ubuntu4 bash [bash]",
+		"openssl 3.0.13-0ubuntu3.6 openssl [openssl]",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Linux Mint: got %q, want %q", got, want)
+	}
+	// The rule is only about Linux Mint hosts.
+	if n := len(Targets(Host{OSID: "ubuntu", OSVersionID: "24.04"}, "Ubuntu:24.04:LTS", all)); n != len(all) {
+		t.Errorf("Ubuntu: %d targets, want %d", n, len(all))
 	}
 }

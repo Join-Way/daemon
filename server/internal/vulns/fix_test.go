@@ -13,6 +13,8 @@ func TestFixCommand(t *testing.T) {
 		{"ubuntu", []string{"linux-libc-dev", "linux-base"}, "sudo apt-get update && sudo apt-get install --only-upgrade linux-base linux-libc-dev", false},
 		{"debian", []string{"linux-image-6.1.0-59-cloud-amd64"}, "sudo apt-get update && sudo apt-get dist-upgrade", true},
 		{"ubuntu", []string{"linux-modules-extra-6.8.0-163-generic"}, "sudo apt-get update && sudo apt-get dist-upgrade", true},
+		{"linuxmint", []string{"openssl"}, "sudo apt-get update && sudo apt-get install --only-upgrade openssl", false},
+		{"linuxmint", []string{"linux-image-6.14.0-37-generic"}, "sudo apt-get update && sudo apt-get dist-upgrade", true},
 		{"rocky", []string{"openssl-libs"}, "sudo dnf upgrade openssl-libs", false},
 		{"almalinux", []string{"kernel-core", "kernel-modules-core"}, "sudo dnf upgrade kernel-core kernel-modules-core", true},
 		{"rocky", []string{"kernel-headers"}, "sudo dnf upgrade kernel-headers", false},

@@ -23,7 +23,7 @@ What daemon does today:
 - **Sites:** uptime, TLS certificate expiry and domain expiry, checked by URL
   without an agent.
 - **Vulnerabilities:** known CVEs of each server's installed packages
-  (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux), which of them are being
+  (Debian, Ubuntu, Linux Mint, Alpine, Rocky Linux, AlmaLinux), which of them are being
   exploited, and the command that fixes them. Package names and versions are
   sent to api.osv.dev; `DAEMON_VULN_SCAN=false` turns it off.
 - **Alerts:** an exploited vulnerability with a fix, offline server, site down, expiring certificate or domain,

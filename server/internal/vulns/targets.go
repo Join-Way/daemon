@@ -32,12 +32,17 @@ type Target struct {
 // Of the kernel packages only those of the running kernel produce a target:
 // old kernels left on disk are not a finding, and in a container the kernel
 // belongs to the host, so there is none.
+//
+// Packages that Linux Mint builds itself are left out (see isMintBuild).
 func Targets(host Host, ecosystem string, packages []Package) []Target {
 	b := builder{byKey: map[[2]string]*Target{}}
 	valid := make([]Package, 0, len(packages))
 	for _, p := range packages {
 		if p.Name == "" || p.Version == "" || len(p.Name) > maxNameLen || len(p.Version) > maxVersionLen ||
 			len(p.SourceName) > maxNameLen || len(p.SourceVersion) > maxVersionLen {
+			continue
+		}
+		if isMintBuild(host.OSID, p.Version) {
 			continue
 		}
 		valid = append(valid, p)
