@@ -11,6 +11,12 @@ func TestEcosystem(t *testing.T) {
 		{"ubuntu", "24.10", "Ubuntu:24.10"},
 		{"ubuntu", "25.04", "Ubuntu:25.04"},
 		{"ubuntu", "25.10", "Ubuntu:25.10"},
+		{"linuxmint", "20.3", "Ubuntu:20.04:LTS"},
+		{"linuxmint", "21", "Ubuntu:22.04:LTS"},
+		{"linuxmint", "22.3", "Ubuntu:24.04:LTS"},
+		{"linuxmint", "6", ""}, // LMDE
+		{"linuxmint", "23", ""},
+		{"linuxmint", "", ""},
 		{"alpine", "3.18.4", "Alpine:v3.18"},
 		{"alpine", "3.20", "Alpine:v3.20"},
 		{"rocky", "9.4", "Rocky Linux:9"},

@@ -250,6 +250,23 @@ changes the host). Keep the host's own refresh enabled (on Debian and Ubuntu
 on Alpine a cron job with `apk update`). The server page shows how old the
 package lists are, so a host that never refreshes them is visible.
 
+On **Linux Mint** (checked on 22.3):
+
+- `apt-daily.timer` is enabled but refreshes nothing until apt is told to. To
+  refresh the lists daily, without installing anything:
+
+  ```sh
+  echo 'APT::Periodic::Update-Package-Lists "1";' | sudo tee /etc/apt/apt.conf.d/10periodic
+  ```
+
+- Updates from Mint's own repository, Firefox included, are listed but not
+  marked as security updates, so they never raise the "Security updates not
+  installed" alert.
+- Without the `update-notifier-common` package, only a new kernel is reported
+  as needing a reboot, not an updated libc, for example.
+- A laptop that sleeps is reported as offline after
+  `DAEMON_OFFLINE_AFTER_SECONDS`.
+
 Add your site on the **Sites** tab. To test delivery, stop the agent on a host
 (`sudo systemctl stop daemon-agent`), wait about two minutes, then start it
 again. Alerts that opened before Telegram was configured are not sent later. If
