@@ -14,7 +14,7 @@
     "gen:api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
-    "@fontsource-variable/inter-tight": "^5.3.1",
+    "@fontsource-variable/inter-tight": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@tanstack/react-query": "^5.108.9",
     "class-variance-authority": "^0.7.1",
